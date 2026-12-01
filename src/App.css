@@ -1,0 +1,115 @@
+#root {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 16px;
+  text-align: left;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+h1 {
+  font-size: 28px;
+  margin: 16px 0;
+}
+
+button {
+  padding: 6px 12px;
+  margin-left: 6px;
+  cursor: pointer;
+}
+
+input {
+  display: block;
+  margin: 8px 0;
+  padding: 8px;
+  width: 260px;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.login {
+  background: #fff;
+  padding: 24px;
+  border-radius: 8px;
+  max-width: 300px;
+  margin: 80px auto;
+  color: #1f2933;
+}
+
+.cards {
+  display: flex;
+  gap: 16px;
+  margin: 16px 0;
+}
+
+.card {
+  flex: 1;
+  background: #fff;
+  padding: 16px;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  color: #1f2933;
+}
+
+.card span {
+  color: #616e7c;
+  font-size: 13px;
+}
+
+.card strong {
+  font-size: 28px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+  border-radius: 8px;
+  overflow: hidden;
+  margin-bottom: 16px;
+  color: #1f2933;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid #e4e7eb;
+}
+
+.sev {
+  color: #fff;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.down {
+  color: #c81e1e;
+  font-weight: 600;
+}
+
+.error {
+  color: #c81e1e;
+}
+
+.muted {
+  color: #7b8794;
+  font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .cards {
+    flex-direction: column;
+  }
+  table {
+    font-size: 13px;
+  }
+}
