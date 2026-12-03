@@ -1,9 +1,12 @@
 import { useCallback, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { TriangleExclamationPoint } from 'lucide-react'
-import type { DataMode, DataSource, Host, Problem, Severity } from '../data/types'
+import type { DataMode, DataSource, Host, Problem, RangeKey, Severity } from '../data/types'
 import { useDashboard } from '../hooks/useDashboard'
 import type { ThemePref } from '../hooks/useTheme'
+import { HostSheet } from './HostSheet'
+import { HostsView } from './HostsView'
+import { HostContextChart, NetworkPerformance } from './Metrics'
 import { Overview } from './Overview'
 import { ProblemSheet } from './ProblemSheet'
 import { ProblemsView } from './ProblemsView'
@@ -21,30 +24,44 @@ interface Props {
 
 const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1]
 
+/** Problem titles that point at CPU get a CPU chart for context; everything else gets latency. */
+function contextPanel(p: Problem) {
+  return /cpu/i.test(p.title) ? 'cpu' : /bandwidth|traffic|interface/i.test(p.title) ? 'traffic' : /loss/i.test(p.title) ? 'loss' : 'latency'
+}
+
 export function Shell({ mode, source, themePref, onThemeChange, onModeChange, onSignOut }: Props) {
   const [view, setView] = useState<View>('overview')
   const [severityFilter, setSeverityFilter] = useState<Set<Severity>>(new Set())
+  const [range, setRange] = useState<RangeKey>('6h')
   const dash = useDashboard(source)
   const reduce = useReducedMotion()
   const snapshot = dash.snapshot
+  const tick = snapshot?.fetchedAt ?? 0
 
-  // Sheets keep their last subject while closing, so the exit animation has content.
+  // Sheets keep their last subject while closing, so the exit animation still has content.
   const [problem, setProblem] = useState<Problem | null>(null)
   const [problemOpen, setProblemOpen] = useState(false)
+  const [host, setHost] = useState<Host | null>(null)
+  const [hostOpen, setHostOpen] = useState(false)
 
   const openProblem = useCallback((p: Problem) => {
+    setHostOpen(false)
     setProblem(p)
     setProblemOpen(true)
   }, [])
-  const closeProblem = useCallback(() => setProblemOpen(false), [])
-
-  const openHost = useCallback((_host: Host) => {
+  const openHost = useCallback((h: Host) => {
     setProblemOpen(false)
-    setView('hosts')
+    setHost(h)
+    setHostOpen(true)
   }, [])
+  const closeProblem = useCallback(() => setProblemOpen(false), [])
+  const closeHost = useCallback(() => setHostOpen(false), [])
 
+  // Always show the freshest version of whatever a sheet is about.
   const liveProblem = problem ? (snapshot?.problems.find((p) => p.id === problem.id) ?? null) : null
   const problemHost = problem ? snapshot?.hosts.find((h) => h.id === problem.hostId) : undefined
+  const liveHost = host ? (snapshot?.hosts.find((h) => h.id === host.id) ?? host) : null
+  const hostProblems = host ? (snapshot?.problems ?? []).filter((p) => p.hostId === host.id) : []
 
   function goView(v: View) {
     setView(v)
@@ -103,6 +120,7 @@ export function Shell({ mode, source, themePref, onThemeChange, onModeChange, on
                   goView('problems')
                 }}
                 onShowHosts={() => goView('hosts')}
+                performance={<NetworkPerformance source={source} tick={tick} range={range} onRangeChange={setRange} />}
               />
             )}
             {view === 'problems' && (
@@ -114,11 +132,7 @@ export function Shell({ mode, source, themePref, onThemeChange, onModeChange, on
                 onOpenProblem={openProblem}
               />
             )}
-            {view === 'hosts' && (
-              <section className="card glass" style={{ padding: 32 }}>
-                <p className="muted">Hosts arrive in the next stage.</p>
-              </section>
-            )}
+            {view === 'hosts' && <HostsView snapshot={snapshot} onOpenHost={openHost} />}
           </motion.div>
         </AnimatePresence>
       </main>
@@ -130,6 +144,21 @@ export function Shell({ mode, source, themePref, onThemeChange, onModeChange, on
         host={problemHost}
         onClose={closeProblem}
         onOpenHost={openHost}
+        chart={
+          problem && problemHost ? (
+            <HostContextChart source={source} hostId={problemHost.id} tick={tick} panel={contextPanel(problem)} />
+          ) : undefined
+        }
+      />
+
+      <HostSheet
+        open={hostOpen}
+        host={liveHost}
+        problems={hostProblems}
+        source={source}
+        tick={tick}
+        onClose={closeHost}
+        onOpenProblem={openProblem}
       />
     </div>
   )

@@ -1281,6 +1281,7 @@
 .host-stat {
   display: grid;
   gap: 6px;
+  align-content: start;
 }
 
 .host-stat span {
@@ -1311,10 +1312,30 @@
   transition: transform 700ms var(--ease-out);
 }
 
-.host-problems {
+.host-card {
+  position: relative;
+}
+
+/* Problem count sits on the icon corner, like an app badge. */
+.host-badge {
   position: absolute;
-  top: 14px;
-  right: 14px;
+  top: 9px;
+  left: 42px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bad);
+  color: #fff;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--glass-solid);
+}
+
+:root[data-theme="dark"] .host-badge {
+  color: #1a0505;
 }
 
 /* ---------- Side sheet ---------- */

@@ -5,6 +5,8 @@ interface MetricsState {
   /** Which request the data belongs to, so the chart can replay its reveal on a range change. */
   key: string
   data: MetricSet
+  /** When the data was fetched: the right edge of the chart's time axis. */
+  fetchedAt: number
 }
 
 /**
@@ -23,7 +25,7 @@ export function useMetrics(source: DataSource, hostId: string | null, range: Ran
       .metrics(hostId, range)
       .then((data) => {
         if (cancelled) return
-        setState({ key, data })
+        setState({ key, data, fetchedAt: Date.now() })
         setError(null)
       })
       .catch((err) => {
@@ -38,6 +40,7 @@ export function useMetrics(source: DataSource, hostId: string | null, range: Ran
     data: state?.data ?? null,
     /** Key of the data currently shown. */
     dataKey: state?.key ?? null,
+    fetchedAt: state?.fetchedAt ?? 0,
     loading: state?.key !== key,
     error,
   }
