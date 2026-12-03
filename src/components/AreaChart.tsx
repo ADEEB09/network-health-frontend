@@ -70,6 +70,9 @@ export function AreaChart({ series, range, format, axisFormat = format, revealKe
   const width = useElementWidth(box)
   const gid = useId()
   const [hover, setHover] = useState<number | null>(null)
+  // Draw-in plays on a range/host change the user asked for, not on every remount
+  // (the first-visit entrance is handled by the [data-intro] CSS hook).
+  const [firstKey] = useState(revealKey)
 
   const geo = useMemo(() => {
     const all = series.flatMap((s) => s.points)
@@ -150,7 +153,7 @@ export function AreaChart({ series, range, format, axisFormat = format, revealKe
               ))}
             </g>
 
-            <g className="chart-plot" key={revealKey}>
+            <g className={`chart-plot ${revealKey !== firstKey ? "is-revealing" : ""}`} key={revealKey}>
               {geo.paths.map((p) => (
                 <path key={`a-${p.key}`} d={p.area} fill={`url(#${gid}-${p.key})`} />
               ))}

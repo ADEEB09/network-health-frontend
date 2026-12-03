@@ -3,6 +3,7 @@ import { Activity, ArrowDownUp, Cpu, Gauge } from 'lucide-react'
 import type { DataSource, MetricSet, RangeKey } from '../data/types'
 import { CHART_POINTS, RANGE_MS } from '../data/types'
 import { useMetrics } from '../hooks/useMetrics'
+import { stagger } from '../lib/stagger'
 import { formatMbps, formatMetric } from '../lib/format'
 import { RANGE_OPTIONS } from '../lib/ranges'
 import { AreaChart } from './AreaChart'
@@ -196,7 +197,7 @@ export function NetworkPerformance({
             fetchedAt={fetchedAt}
             range={range}
             scope={k === 'traffic' && scope ? 'network total' : scope}
-            style={{ '--i': n + 4 } as CSSProperties}
+            style={stagger(n + 4)}
           />
         ))}
       </div>

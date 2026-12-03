@@ -166,10 +166,11 @@
   border-radius: var(--radius-pill);
   background: var(--glass-solid);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12), 0 2px 8px -2px rgba(15, 23, 42, 0.12);
-  transition: transform var(--dur-base) var(--ease-out);
+  /* Moving on screen: ease-in-out, 250ms (tab-indicator recipe). */
+  transition: transform 250ms var(--ease-in-out);
 }
 
-:root[data-theme='dark'] .segmented-thumb {
+:root[data-theme="dark"] .segmented-thumb {
   background: rgba(255, 255, 255, 0.14);
 }
 
@@ -362,6 +363,11 @@
   justify-self: center;
 }
 
+/* Fixed width: a problem badge appearing or gaining a digit never resizes the nav. */
+.topbar-nav .segmented {
+  width: 432px;
+}
+
 .topbar-actions {
   justify-self: end;
   display: flex;
@@ -385,10 +391,11 @@
   transition: background-color var(--dur-fast) ease, transform var(--dur-press) var(--ease-out);
 }
 
-/* Reserve width so "Updated 9s ago" -> "Updated 10s ago" never nudges the controls. */
+/* Reserve width for the longest common label ("Updated just now", "Connection issue"),
+   so the label changing never nudges the controls beside it. */
 .updated-text {
   display: inline-block;
-  min-width: 13ch;
+  min-width: 16.5ch;
   text-align: left;
 }
 
@@ -591,12 +598,12 @@
 
 .ring-value {
   stroke: var(--hero-color);
-  transition: stroke-dashoffset 900ms var(--ease-out), stroke var(--dur-base) ease;
+  transition: stroke-dashoffset 600ms var(--ease-out), stroke var(--dur-base) ease;
 }
 
-/* The ring draws in from empty when it first appears (rare: once per visit). */
+/* The ring draws in from empty on the first visit only. */
 @starting-style {
-  .ring-value {
+  [data-intro] .ring-value {
     stroke-dashoffset: var(--ring-c);
   }
 }
@@ -644,7 +651,8 @@
   text-align: left;
   color: inherit;
   font: inherit;
-  transition: transform var(--dur-press) var(--ease-out), box-shadow var(--dur-base) ease;
+  position: relative;
+  transition: transform var(--dur-press) var(--ease-out);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -652,9 +660,24 @@
   transform: scale(0.98);
 }
 
+/* Hover lift: a deeper shadow on a pseudo-element that only fades (opacity is compositor-only;
+   transitioning box-shadow would repaint every frame). */
+.tile-btn::after,
+.host-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: var(--glass-shadow-lg);
+  opacity: 0;
+  transition: opacity var(--dur-base) ease;
+}
+
 @media (hover: hover) and (pointer: fine) {
-  .tile-btn:hover {
-    box-shadow: var(--glass-shadow-lg), inset 0 0 0 0.5px var(--glass-hairline);
+  .tile-btn:hover::after,
+  .host-card:hover::after {
+    opacity: 1;
   }
 }
 
@@ -752,7 +775,7 @@
   border-radius: inherit;
   background: var(--bar-color, var(--accent));
   transform-origin: left center;
-  transition: transform 700ms var(--ease-out);
+  transition: transform 300ms var(--ease-in-out);
 }
 
 .breakdown-count {
@@ -778,14 +801,6 @@
   font-weight: 700;
   letter-spacing: 0.01em;
   white-space: nowrap;
-  transition: transform var(--dur-base) var(--ease-out), opacity var(--dur-base) var(--ease-out);
-}
-
-@starting-style {
-  .sev-badge {
-    opacity: 0;
-    transform: scale(0.94);
-  }
 }
 
 .sev-0 { --c: var(--sev-0); --t: var(--sev-0-text); }
@@ -804,8 +819,7 @@
   background: var(--c, var(--sev-0));
 }
 
-/* High and Disaster badges carry a slow ping so they read as urgent. */
-.sev-badge.sev-4 .sev-dot::after,
+/* Only Disaster carries a continuous ping: rare and genuinely urgent. */
 .sev-badge.sev-5 .sev-dot::after {
   content: '';
   position: absolute;
@@ -946,8 +960,9 @@
 }
 
 /* Lines draw in left to right on first show and on range change. */
-.chart-plot {
-  animation: chart-reveal 900ms var(--ease-out) both;
+.chart-plot.is-revealing,
+[data-intro] .chart-plot {
+  animation: chart-reveal 600ms var(--ease-out) both;
 }
 
 @keyframes chart-reveal {
@@ -977,7 +992,6 @@
   font-size: 0.75rem;
   display: grid;
   gap: 4px;
-  transition: opacity 120ms ease;
 }
 
 .chart-tooltip time {
@@ -1212,14 +1226,13 @@
   text-align: left;
   color: var(--text-1);
   min-height: 156px;
-  transition: transform var(--dur-press) var(--ease-out), box-shadow var(--dur-base) ease;
+  transition: transform var(--dur-press) var(--ease-out);
   -webkit-tap-highlight-color: transparent;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .host-card:hover {
     transform: translateY(-2px);
-    box-shadow: var(--glass-shadow-lg), inset 0 0 0 0.5px var(--glass-hairline);
   }
   .host-card:active {
     transform: translateY(-2px) scale(0.98);
@@ -1320,7 +1333,7 @@
   border-radius: inherit;
   background: var(--bar-color, var(--accent));
   transform-origin: left center;
-  transition: transform 700ms var(--ease-out);
+  transition: transform 300ms var(--ease-in-out);
 }
 
 .host-card {
@@ -1526,17 +1539,31 @@
   }
 }
 
-/* ---------- Entrance stagger (runs once per mount, never on refresh) ---------- */
+/* ---------- First-visit entrance ----------
+   Plays once, when the first data lands ([data-intro] on .content). Eased, non-uniform
+   delays from lib/stagger.ts; the lead (hero) travels further than the support cards.
+   Never replays on tab switches or refreshes. */
 
-.stagger > * {
-  animation: rise 420ms var(--ease-out) both;
-  animation-delay: calc(var(--i, 0) * 45ms);
+[data-intro] .stagger > * {
+  animation: rise 280ms var(--ease-out) both;
+  animation-delay: var(--d, 0ms);
+}
+
+[data-intro] .stagger > .hero {
+  animation-name: rise-lead;
 }
 
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(8px);
+  }
+}
+
+@keyframes rise-lead {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
   }
 }
 
@@ -1622,19 +1649,20 @@
 /* ---------- Reduced motion: fades stay, movement goes ---------- */
 
 @media (prefers-reduced-motion: reduce) {
-  .stagger > * {
+  /* Entrances become plain fades: comprehension stays, movement goes. */
+  [data-intro] .stagger > *,
+  [data-intro] .stagger > .hero,
+  .chart-plot.is-revealing,
+  [data-intro] .chart-plot {
     animation-name: fade;
   }
-  .chart-plot {
-    animation-name: fade;
-  }
-  .sev-badge.sev-4 .sev-dot::after,
   .sev-badge.sev-5 .sev-dot::after,
   .status-dot.down::after,
   .updated.is-refreshing .updated-dot::after,
   .sev-badge.is-new::before {
     animation: none;
   }
+  /* A new problem still gets a static ring, just no pulse. */
   .sev-badge.is-new {
     box-shadow: 0 0 0 2px var(--c);
   }
@@ -1654,16 +1682,12 @@
   .row-btn:active,
   .host-card:active,
   .host-card:hover,
+  .tile-btn:active,
   .updated:active,
   .link-btn:active,
   .breakdown-row:active,
   .mini-item:active {
     transform: none;
-  }
-  @starting-style {
-    .sev-badge {
-      transform: none;
-    }
   }
 }
 

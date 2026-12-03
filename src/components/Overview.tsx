@@ -15,6 +15,7 @@ import { headline, STATUS_LABEL, summarize } from '../lib/health'
 import type { HealthSummary } from '../lib/health'
 import { SEVERITY_NAMES, SEVERITY_ORDER } from '../lib/severity'
 import { CountUp, SeverityBadge, Skeleton } from './bits'
+import { stagger } from '../lib/stagger'
 
 interface Props {
   snapshot: Snapshot | null
@@ -27,7 +28,7 @@ interface Props {
   performance?: ReactNode
 }
 
-const i = (n: number) => ({ '--i': n }) as CSSProperties
+const i = stagger
 
 const SUBTITLE = {
   healthy: 'Every monitored device is responding normally.',
@@ -47,23 +48,23 @@ export function Overview(p: Props) {
             label="Hosts online"
             icon={<CircleCheck size={16} />}
             color="var(--ok)"
-            value={<CountUp value={s.up} />}
+            value={<CountUp id="tile-up" value={s.up} />}
             suffix={`/ ${s.total}`}
             onClick={p.onShowHosts}
           />
-          <Tile label="Offline" icon={<CircleX size={16} />} color="var(--bad)" value={<CountUp value={s.down} />} onClick={p.onShowHosts} />
+          <Tile label="Offline" icon={<CircleX size={16} />} color="var(--bad)" value={<CountUp id="tile-down" value={s.down} />} onClick={p.onShowHosts} />
           <Tile
             label="Active problems"
             icon={<TriangleExclamationPoint size={16} />}
             color="var(--warn)"
-            value={<CountUp value={s.problems} />}
+            value={<CountUp id="tile-problems" value={s.problems} />}
             onClick={p.onShowProblems}
           />
           <Tile
             label="Avg. latency"
             icon={<Gauge size={16} />}
             color="var(--accent)"
-            value={s.avgLatencyMs === null ? '—' : <CountUp value={s.avgLatencyMs} decimals={1} />}
+            value={s.avgLatencyMs === null ? '—' : <CountUp id="tile-latency" value={s.avgLatencyMs} decimals={1} />}
             suffix={s.avgLatencyMs === null ? undefined : 'ms'}
           />
         </div>
@@ -118,7 +119,7 @@ function HealthHero({ s, style }: { s: HealthSummary; style?: CSSProperties }) {
         <div className="hero-counts">
           <div className="hero-count">
             <strong>
-              <CountUp value={s.up} />
+              <CountUp id="hero-up" value={s.up} />
             </strong>
             <span>
               <span className="status-dot up" aria-hidden="true" /> Online
@@ -126,7 +127,7 @@ function HealthHero({ s, style }: { s: HealthSummary; style?: CSSProperties }) {
           </div>
           <div className="hero-count">
             <strong>
-              <CountUp value={s.down} />
+              <CountUp id="hero-down" value={s.down} />
             </strong>
             <span>
               <span className="status-dot down" aria-hidden="true" /> Offline
@@ -134,7 +135,7 @@ function HealthHero({ s, style }: { s: HealthSummary; style?: CSSProperties }) {
           </div>
           <div className="hero-count">
             <strong>
-              <CountUp value={s.unknown} />
+              <CountUp id="hero-unknown" value={s.unknown} />
             </strong>
             <span>
               <span className="status-dot unknown" aria-hidden="true" /> Unknown
@@ -161,7 +162,7 @@ function HealthHero({ s, style }: { s: HealthSummary; style?: CSSProperties }) {
         </svg>
         <div className="ring-label">
           <strong>
-            <CountUp value={s.score} />
+            <CountUp id="hero-score" value={s.score} />
           </strong>
           <span>Health score</span>
         </div>

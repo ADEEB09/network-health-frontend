@@ -60,7 +60,9 @@ async function rpc<T>(method: string, params: unknown): Promise<T> {
   }
   const body = await res.json()
   if (body.error) {
-    throw new Error(`${body.error.message}${body.error.data ? `: ${body.error.data}` : ''}`)
+    // `data` carries the human-readable reason ("Incorrect user name or password…");
+    // `message` is a generic class like "Application error.".
+    throw new Error(body.error.data || body.error.message)
   }
   return body.result as T
 }

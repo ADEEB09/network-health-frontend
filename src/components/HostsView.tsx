@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Search, ServerOff } from 'lucide-react'
 import type { Host, HostKind, HostStatus, Snapshot } from '../data/types'
+import { stagger } from '../lib/stagger'
 import { cpuColor, KIND_LABEL } from '../lib/hostKind'
 import { HostIcon, HostStatusLabel, Skeleton } from './bits'
 import { Segmented } from './Segmented'
@@ -121,7 +122,7 @@ export function HostsView({ snapshot, onOpenHost }: Props) {
               type="button"
               className="host-card glass"
               data-status={h.status}
-              style={{ '--i': Math.min(n, 16) } as CSSProperties}
+              style={stagger(n)}
               onClick={() => onOpenHost(h)}
               aria-label={`${h.name}, ${h.status === 'up' ? 'online' : h.status === 'down' ? 'offline' : 'status unknown'}${problems ? `, ${problems} problems` : ''}`}
             >

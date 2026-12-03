@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
-import type { CSSProperties } from 'react'
 import { Check, ChevronRight, CircleCheck, Search } from 'lucide-react'
 import type { Problem, Severity, Snapshot } from '../data/types'
 import { useNow } from '../hooks/useNow'
+import { stagger } from '../lib/stagger'
 import { formatDateTime, formatDuration } from '../lib/format'
 import { SEVERITY_NAMES, SEVERITY_ORDER } from '../lib/severity'
 import { HostIcon, SeverityBadge, Skeleton } from './bits'
@@ -162,7 +162,7 @@ export function ProblemsView({ snapshot, newProblemIds, severityFilter, onSeveri
               key={p.id}
               type="button"
               className="row-btn"
-              style={{ '--i': Math.min(n, 12) } as CSSProperties}
+              style={stagger(n)}
               onClick={() => onOpenProblem(p)}
             >
               <span>

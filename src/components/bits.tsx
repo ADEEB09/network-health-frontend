@@ -43,9 +43,9 @@ export function HostIcon({ kind, size = 18 }: { kind: HostKind; size?: number })
   return <Icon size={size} aria-hidden="true" />
 }
 
-/** A number that counts up on first show and glides between values afterwards. */
-export function CountUp({ value, decimals = 0 }: { value: number; decimals?: number }) {
-  const shown = useCountUp(value)
+/** Counts up the first time it appears in a session, then glides between values. */
+export function CountUp({ id, value, decimals = 0 }: { id: string; value: number; decimals?: number }) {
+  const shown = useCountUp(value, id)
   return <span className="num">{shown.toFixed(decimals)}</span>
 }
 

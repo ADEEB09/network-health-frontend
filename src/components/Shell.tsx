@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react'
-import { AnimatePresence, m, useReducedMotion } from 'motion/react'
+import { useCallback, useEffect, useState } from 'react'
+import { m } from 'motion/react'
 import { TriangleExclamationPoint } from 'lucide-react'
 import type { DataMode, DataSource, Host, Problem, RangeKey, Severity } from '../data/types'
 import { useDashboard } from '../hooks/useDashboard'
@@ -34,9 +34,18 @@ export function Shell({ mode, source, themePref, onThemeChange, onModeChange, on
   const [severityFilter, setSeverityFilter] = useState<Set<Severity>>(new Set())
   const [range, setRange] = useState<RangeKey>('6h')
   const dash = useDashboard(source)
-  const reduce = useReducedMotion()
   const snapshot = dash.snapshot
   const tick = snapshot?.fetchedAt ?? 0
+
+  // The staggered entrance plays once, when the first data lands (choreograph: never stagger
+  // tab content that's opened many times a day). After that, views just appear.
+  const [intro, setIntro] = useState(true)
+  const hasData = snapshot !== null
+  useEffect(() => {
+    if (!hasData || !intro) return
+    const t = setTimeout(() => setIntro(false), 1400)
+    return () => clearTimeout(t)
+  }, [hasData, intro])
 
   // Sheets keep their last subject while closing, so the exit animation still has content.
   const [problem, setProblem] = useState<Problem | null>(null)
@@ -85,7 +94,7 @@ export function Shell({ mode, source, themePref, onThemeChange, onModeChange, on
         onSignOut={onSignOut}
       />
 
-      <main className="content">
+      <main className="content" data-intro={intro && hasData ? '' : undefined}>
         {dash.error && (
           <div className="banner glass" role="alert">
             <TriangleExclamationPoint size={18} aria-hidden="true" />
@@ -99,13 +108,8 @@ export function Shell({ mode, source, themePref, onThemeChange, onModeChange, on
           </div>
         )}
 
-        <AnimatePresence mode="wait" initial={false}>
-          <m.div
-            key={view}
-            initial={{ opacity: 0, y: reduce ? 0 : 8 }}
-            animate={{ opacity: 1, y: 0, transition: { duration: 0.22, ease: EASE_OUT } }}
-            exit={{ opacity: 0, y: reduce ? 0 : -4, transition: { duration: 0.14, ease: EASE_OUT } }}
-          >
+        {/* Enter-only fade: the new view starts appearing on click, never waits for an exit. */}
+        <m.div key={view} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.15, ease: EASE_OUT } }}>
             {view === 'overview' && (
               <Overview
                 snapshot={snapshot}
@@ -133,8 +137,7 @@ export function Shell({ mode, source, themePref, onThemeChange, onModeChange, on
               />
             )}
             {view === 'hosts' && <HostsView snapshot={snapshot} onOpenHost={openHost} />}
-          </m.div>
-        </AnimatePresence>
+        </m.div>
       </main>
 
       <ProblemSheet
