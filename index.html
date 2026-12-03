@@ -4,7 +4,14 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>network-health-frontend</title>
+    <meta name="color-scheme" content="light dark" />
+    <!-- The product name is set from src/config.ts at startup. -->
+    <title>Dashboard</title>
+    <meta name="referrer" content="no-referrer" />
+    <!-- Theme before first paint (no flash), then runtime settings. Both are plain files,
+         not inline scripts, so the production Content-Security-Policy can stay strict. -->
+    <script src="/theme-init.js"></script>
+    <script src="/config.js"></script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,0 +1,4 @@
+# Shell scripts and nginx config run inside Linux containers: always LF.
+*.sh text eol=lf
+deploy/** text eol=lf
+Dockerfile text eol=lf

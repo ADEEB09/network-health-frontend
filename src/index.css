@@ -1,9 +1,251 @@
+/* ==========================================================================
+   Design tokens. One graphite neutral ramp for every surface, border and text;
+   the existing blue is the only accent in the chrome. Colour lives in content:
+   the health ring, status dots, severity and the charts.
+   Light is the default; [data-theme='dark'] overrides. Text keeps WCAG AA.
+   ========================================================================== */
+
 :root {
-  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
-  color: #1f2933;
-  background: #f5f7fa;
+  /* Type: Inter (bundled, so it looks identical on every machine), system fonts as fallback. */
+  --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text',
+    'Segoe UI', system-ui, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+
+  /* Motion: one curve, a few durations. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: var(--ease-out);
+  --ease-drawer: var(--ease-out);
+  --dur-press: 140ms;
+  --dur-fast: 160ms;
+  --dur-base: 220ms;
+
+  /* Radius by size: controls 8–10, cards 14, panels 16. */
+  --radius-xl: 16px;
+  --radius-lg: 14px;
+  --radius-md: 10px;
+  --radius-sm: 8px;
+  --radius-tag: 6px;
+  --radius-pill: 999px; /* bars and dots only */
+
+  /* Light: graphite ramp */
+  --bg: #f5f5f6;
+  --surface: #ffffff;
+  --surface-hover: #f8f8f9;
+  --raised: #f0f0f1;
+
+  --text-1: #171717;
+  --text-2: #525252;
+  --text-3: #6b6b6b;
+  --text-on-accent: #ffffff;
+
+  --hairline: rgba(23, 23, 23, 0.08);
+  --hairline-strong: rgba(23, 23, 23, 0.16);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+
+  /* Legacy names, kept so every component reads from the same ramp. */
+  --glass-bg: var(--surface);
+  --glass-bg-strong: var(--surface);
+  --glass-solid: var(--surface);
+  --glass-border: var(--hairline);
+  --glass-hairline: var(--hairline);
+
+  --fill-1: rgba(23, 23, 23, 0.04);
+  --fill-2: rgba(23, 23, 23, 0.07);
+  --fill-3: rgba(23, 23, 23, 0.12);
+  --scrim: rgba(10, 10, 10, 0.24);
+
+  --accent: #0a66ff;
+  --accent-text: #0052d6;
+  --focus: #0a66ff;
+  --btn-primary-bg: var(--accent);
+  --btn-primary-text: #ffffff;
+
+  --ok: #16a34a;
+  --ok-text: #12773a;
+  --warn: #e5a00d;
+  --warn-text: #8a5300;
+  --bad: #dc2626;
+  --bad-text: #b4231a;
+  --idle: #a3a3a3;
+
+  /* Severity: the dot carries the colour; text stays AA on a faint tint. */
+  --sev-0: #a3a3a3;
+  --sev-0-text: #525252;
+  --sev-1: #3b82f6;
+  --sev-1-text: #1d56c4;
+  --sev-2: #e5a00d;
+  --sev-2-text: #865200;
+  --sev-3: #f97316;
+  --sev-3-text: #ac4108;
+  --sev-4: #dc2626;
+  --sev-4-text: #b4231a;
+  --sev-5: #be123c;
+  --sev-5-text: #9f1239;
+
+  /* Charts: the accent leads; a second series is a neutral step. */
+  --chart-1: var(--accent);
+  --chart-2: #a3a3a3;
+  --chart-3: var(--accent);
+  --chart-4: var(--accent);
+  --chart-grid: rgba(23, 23, 23, 0.06);
+
+  color-scheme: light;
+  font-family: var(--font-sans);
+  font-size: 100%;
+  line-height: 1.5;
+  color: var(--text-1);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-synthesis: none;
+  font-optical-sizing: auto;
+  font-feature-settings: 'cv11', 'ss01', 'calt';
+}
+
+:root[data-theme='dark'] {
+  --bg: #141415;
+  --surface: #19191b;
+  --surface-hover: #1e1e20;
+  --raised: #232325;
+
+  --text-1: #ededed;
+  --text-2: #a1a1a6;
+  --text-3: #8b8b91;
+
+  --hairline: rgba(237, 237, 237, 0.08);
+  --hairline-strong: rgba(237, 237, 237, 0.16);
+  --shadow-sm: none;
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.45);
+
+  --fill-1: rgba(237, 237, 237, 0.04);
+  --fill-2: rgba(237, 237, 237, 0.07);
+  --fill-3: rgba(237, 237, 237, 0.12);
+  --scrim: rgba(0, 0, 0, 0.55);
+
+  --accent: #3d8bff;
+  --accent-text: #7fb2ff;
+  --focus: #5b9dff;
+  /* On dark, the primary action is an off-white from the ramp. */
+  --btn-primary-bg: #ededed;
+  --btn-primary-text: #141415;
+
+  --ok: #4cc38a;
+  --ok-text: #6fd3a2;
+  --warn: #f0b429;
+  --warn-text: #f5c95c;
+  --bad: #e5484d;
+  --bad-text: #ff8a8d;
+  --idle: #6b6b70;
+
+  --sev-0: #8b8b91;
+  --sev-0-text: #c4c4c8;
+  --sev-1: #60a5fa;
+  --sev-1-text: #93c0ff;
+  --sev-2: #f0b429;
+  --sev-2-text: #f5c95c;
+  --sev-3: #fb923c;
+  --sev-3-text: #ffb27a;
+  --sev-4: #e5484d;
+  --sev-4-text: #ff8a8d;
+  --sev-5: #f43f5e;
+  --sev-5-text: #ff7d9b;
+
+  --chart-2: #6b6b70;
+  --chart-grid: rgba(237, 237, 237, 0.06);
+
+  color-scheme: dark;
+}
+
+/* Ease the light/dark swap (class is added for ~300ms by useTheme). */
+:root.theme-transition,
+:root.theme-transition * {
+  transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease, fill 220ms ease,
+    stroke 220ms ease !important;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
 }
 
 body {
-  margin: 0;
+  min-height: 100vh;
+  overflow-x: hidden;
+  background: var(--bg);
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* One icon stroke everywhere. */
+svg.lucide {
+  stroke-width: 1.5px;
+}
+
+/* Numbers never change width while they update. */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- Surfaces ----------
+   .glass = card on the page, .glass-strong = floating panel (top bar, sheet, login,
+   tooltip). The names are historical; both are solid surfaces with a hairline. */
+
+.glass {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow-sm);
+}
+
+.glass-strong {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow-float);
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --hairline: rgba(23, 23, 23, 0.4);
+    --text-2: #2b2b2b;
+    --text-3: #3d3d3d;
+  }
+  :root[data-theme='dark'] {
+    --hairline: rgba(237, 237, 237, 0.45);
+    --text-2: #e0e0e3;
+    --text-3: #cfcfd4;
+  }
 }

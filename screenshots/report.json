@@ -1,0 +1,132 @@
+{
+  "url": "http://127.0.0.1:4173/",
+  "consoleErrors": [],
+  "layoutShift": {
+    "load-light": {
+      "total": 0.0002,
+      "entries": [
+        {
+          "value": 0.0001246074995713306,
+          "sources": [
+            "#text",
+            "#text"
+          ]
+        },
+        {
+          "value": 0.000021142578125,
+          "sources": [
+            "STRONG"
+          ]
+        },
+        {
+          "value": 0.000039267566403570816,
+          "sources": [
+            "#text"
+          ]
+        }
+      ]
+    },
+    "refresh-light": {
+      "total": 0,
+      "entries": []
+    },
+    "load-dark": {
+      "total": 0.0002,
+      "entries": [
+        {
+          "value": 0.0001246074995713306,
+          "sources": [
+            "#text",
+            "#text"
+          ]
+        },
+        {
+          "value": 0.000021142578125,
+          "sources": [
+            "STRONG"
+          ]
+        },
+        {
+          "value": 0.000039267566403570816,
+          "sources": [
+            "#text"
+          ]
+        }
+      ]
+    },
+    "refresh-dark": {
+      "total": 0,
+      "entries": []
+    },
+    "load-tablet-landscape": {
+      "total": 0.0004,
+      "entries": [
+        {
+          "value": 0.0002887689818938573,
+          "sources": [
+            "#text",
+            "#text"
+          ]
+        },
+        {
+          "value": 0.00004899641498923302,
+          "sources": [
+            "STRONG"
+          ]
+        },
+        {
+          "value": 0.00009147128245482843,
+          "sources": [
+            "#text"
+          ]
+        }
+      ]
+    },
+    "load-tablet-portrait": {
+      "total": 0.0004,
+      "entries": [
+        {
+          "value": 0.0002036731630243622,
+          "sources": [
+            "#text",
+            "#text"
+          ]
+        },
+        {
+          "value": 0.00003455791807092159,
+          "sources": [
+            "STRONG"
+          ]
+        },
+        {
+          "value": 0.0001143996635043196,
+          "sources": [
+            "#text"
+          ]
+        }
+      ]
+    }
+  },
+  "shots": [
+    "screenshots/01-login-light.png",
+    "screenshots/02-overview-light.png",
+    "screenshots/03-overview-full-light.png",
+    "screenshots/04-charts-light.png",
+    "screenshots/05-problems-light.png",
+    "screenshots/06-problem-sheet-light.png",
+    "screenshots/07-hosts-light.png",
+    "screenshots/08-host-sheet-light.png",
+    "screenshots/01-login-dark.png",
+    "screenshots/02-overview-dark.png",
+    "screenshots/03-overview-full-dark.png",
+    "screenshots/04-charts-dark.png",
+    "screenshots/05-problems-dark.png",
+    "screenshots/06-problem-sheet-dark.png",
+    "screenshots/07-hosts-dark.png",
+    "screenshots/08-host-sheet-dark.png",
+    "screenshots/09-overview-tablet-landscape.png",
+    "screenshots/10-hosts-tablet-landscape.png",
+    "screenshots/09-overview-tablet-portrait.png",
+    "screenshots/10-hosts-tablet-portrait.png"
+  ]
+}

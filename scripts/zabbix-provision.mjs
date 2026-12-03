@@ -1,0 +1,393 @@
+#!/usr/bin/env node
+// Network Health: Zabbix provisioning.
+//
+// Reads a network config (sites, IP ranges, key devices) and makes Zabbix monitor it the
+// way the dashboard expects. Safe to run again after editing the config: it creates what
+// is missing and updates what it manages, and never deletes anything.
+//
+//   ZABBIX_URL=http://zabbix.internal:8080  ZABBIX_TOKEN=...  SNMP_COMMUNITY=...  \
+//     node scripts/zabbix-provision.mjs deploy/network.json [--dry-run]
+//
+// Auth: ZABBIX_TOKEN (an API token, recommended) or ZABBIX_USER + ZABBIX_PASSWORD.
+//
+// What it sets up (everything it owns is named "Network Health: ..."):
+//   - Host groups: "Sites/<site>" for location, "Network/<type>" for device type.
+//   - Template "Network Health ICMP": ping reachability, loss and latency, with an
+//     "Unreachable" trigger. Used for devices without SNMP. (SNMP templates already ping.)
+//   - Per site: a discovery rule over its IP ranges (ICMP + SNMPv2 sysName) and two
+//     discovery actions: anything that answers ping is added with the ICMP template;
+//     anything that answers SNMP gets the site's SNMP template instead.
+//   - Key devices listed in the config, created with the right interface and template.
+//   - Optional: agent auto-registration for Linux and Windows servers.
+//   - Global macro {$SNMP_COMMUNITY}, stored as a secret.
+
+import { readFileSync } from 'node:fs'
+
+const args = process.argv.slice(2)
+const DRY = args.includes('--dry-run')
+const configPath = args.find((a) => !a.startsWith('--'))
+if (!configPath) fail('Usage: node scripts/zabbix-provision.mjs <network.json> [--dry-run]')
+
+const PREFIX = 'Network Health: '
+const ICMP_TEMPLATE = 'Network Health ICMP'
+const TEMPLATE_GROUP = 'Templates/Network Health'
+
+// Device type -> host group (the dashboard reads the type from the group name).
+const TYPE_GROUP = {
+  core: 'Network/Core',
+  switch: 'Network/Switches',
+  router: 'Network/Routers',
+  firewall: 'Network/Firewalls',
+  ap: 'Network/Wireless',
+  server: 'Servers',
+  other: 'Network/Other',
+}
+
+// Discovery check / service types (Zabbix API).
+const CHECK_SNMPV2 = 11
+const CHECK_ICMP = 12
+// Action condition types and operation types.
+const COND_SERVICE_TYPE = 8
+const COND_STATUS = 10
+const COND_DRULE = 18
+const COND_HOST_METADATA = 24
+const OP_ADD_HOST = 2
+const OP_ADD_GROUP = 4
+const OP_LINK_TEMPLATE = 6
+const OP_UNLINK_TEMPLATE = 7
+
+// ---------------------------------------------------------------------------------------
+// Config
+
+const config = JSON.parse(readFileSync(configPath, 'utf8'))
+const sites = config.sites ?? []
+const devices = config.devices ?? []
+const community = resolveSecret(config.snmpCommunity)
+
+for (const s of sites) {
+  if (!s.name) fail('Every site needs a "name".')
+  if (!Array.isArray(s.ranges) || !s.ranges.length) fail(`Site "${s.name}" needs "ranges", e.g. ["10.0.0.0/24"].`)
+}
+for (const d of devices) {
+  if (!d.name || !d.ip) fail('Every device needs "name" and "ip".')
+  if (d.site && !sites.some((s) => s.name === d.site)) fail(`Device "${d.name}" uses unknown site "${d.site}".`)
+  if (d.type && !TYPE_GROUP[d.type]) fail(`Device "${d.name}": type must be one of ${Object.keys(TYPE_GROUP).join(', ')}.`)
+}
+
+/**
+ * Zabbix accepts single IPs, CIDR (10.0.0.0/24) and last-octet ranges (10.0.0.1-254).
+ * Also accept the friendlier "10.0.0.1-10.0.0.254" and convert it.
+ */
+function normalizeRange(r) {
+  const s = String(r).trim()
+  const full = s.match(/^(\d+\.\d+\.\d+)\.(\d+)\s*-\s*(\d+\.\d+\.\d+)\.(\d+)$/)
+  if (!full) return s
+  if (full[1] !== full[3]) fail(`Range "${s}" spans more than one /24. Split it, or use CIDR like 10.0.0.0/16.`)
+  return `${full[1]}.${full[2]}-${full[4]}`
+}
+
+function resolveSecret(v) {
+  if (typeof v === 'string' && v.startsWith('env:')) return process.env[v.slice(4)] || null
+  return v || process.env.SNMP_COMMUNITY || null
+}
+
+// ---------------------------------------------------------------------------------------
+// API
+
+const base = (process.env.ZABBIX_URL || '').replace(/\/+$/, '')
+if (!base) fail('Set ZABBIX_URL, e.g. http://zabbix.internal:8080')
+const API = base.endsWith('api_jsonrpc.php') ? base : `${base}/api_jsonrpc.php`
+let token = process.env.ZABBIX_TOKEN || null
+
+async function call(method, params) {
+  const res = await fetch(API, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json-rpc', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify({ jsonrpc: '2.0', method, params, id: 1 }),
+  })
+  if (!res.ok) throw new Error(`${method}: HTTP ${res.status}`)
+  const body = await res.json()
+  if (body.error) throw new Error(`${method}: ${body.error.data || body.error.message}`)
+  return body.result
+}
+
+/** Calls that change something: skipped (and printed) in --dry-run. */
+async function change(method, params, label) {
+  console.log(`${DRY ? '  [dry-run] ' : '  '}${label}`)
+  if (DRY) return { dry: true }
+  return call(method, params)
+}
+
+// ---------------------------------------------------------------------------------------
+// Helpers (find or create)
+
+async function hostGroup(name) {
+  const [g] = await call('hostgroup.get', { output: ['groupid'], filter: { name: [name] } })
+  if (g) return g.groupid
+  const r = await change('hostgroup.create', { name }, `create host group "${name}"`)
+  return r.groupids?.[0] ?? `new:${name}`
+}
+
+async function templateGroup(name) {
+  const [g] = await call('templategroup.get', { output: ['groupid'], filter: { name: [name] } })
+  if (g) return g.groupid
+  const r = await change('templategroup.create', { name }, `create template group "${name}"`)
+  return r.groupids?.[0] ?? `new:${name}`
+}
+
+const templateCache = new Map()
+async function templateId(name) {
+  if (templateCache.has(name)) return templateCache.get(name)
+  const [t] = await call('template.get', { output: ['templateid'], filter: { host: [name] } })
+  if (!t && !(DRY && name === ICMP_TEMPLATE)) fail(`Template "${name}" not found in Zabbix. Check the name (Data collection > Templates).`)
+  const id = t?.templateid ?? `new:${name}`
+  templateCache.set(name, id)
+  return id
+}
+
+async function proxyId(name) {
+  if (!name) return '0'
+  const [p] = await call('proxy.get', { output: ['proxyid'], filter: { name: [name] } })
+  if (!p) fail(`Proxy "${name}" not found. Install and register the Zabbix proxy first (see docs).`)
+  return p.proxyid
+}
+
+// ---------------------------------------------------------------------------------------
+// Steps
+
+async function ensureCommunityMacro() {
+  if (!community) {
+    console.log('  SNMP community not set (snmpCommunity / SNMP_COMMUNITY): SNMP devices will not be polled.')
+    return
+  }
+  const [m] = await call('usermacro.get', { globalmacro: true, output: ['globalmacroid'], filter: { macro: '{$SNMP_COMMUNITY}' } })
+  if (m) {
+    await change('usermacro.updateglobal', { globalmacroid: m.globalmacroid, value: community, type: 1 }, 'update global macro {$SNMP_COMMUNITY} (secret)')
+  } else {
+    await change('usermacro.createglobal', { macro: '{$SNMP_COMMUNITY}', value: community, type: 1 }, 'create global macro {$SNMP_COMMUNITY} (secret)')
+  }
+}
+
+async function ensureIcmpTemplate() {
+  const [t] = await call('template.get', { output: ['templateid'], filter: { host: [ICMP_TEMPLATE] } })
+  if (t) {
+    templateCache.set(ICMP_TEMPLATE, t.templateid)
+    console.log(`  template "${ICMP_TEMPLATE}" exists`)
+    return
+  }
+  const groupid = await templateGroup(TEMPLATE_GROUP)
+  const r = await change(
+    'template.create',
+    {
+      host: ICMP_TEMPLATE,
+      description: 'Created by Network Health. Ping reachability, loss and latency for devices without SNMP.',
+      groups: [{ groupid }],
+    },
+    `create template "${ICMP_TEMPLATE}"`,
+  )
+  const templateid = r.templateids?.[0] ?? `new:${ICMP_TEMPLATE}`
+  templateCache.set(ICMP_TEMPLATE, templateid)
+  // Keys carry a parameter ([,3] = 3 packets), so they never clash with the plain icmpping
+  // items in vendor SNMP templates if both end up on one host.
+  const item = (name, key_, value_type, units) => ({ hostid: templateid, name, key_, type: 3, value_type, units, delay: '1m', history: '31d' })
+  await change(
+    'item.create',
+    [
+      item('ICMP: reachable', 'icmpping[,3]', 3, ''),
+      item('ICMP: packet loss', 'icmppingloss[,3]', 0, '%'),
+      item('ICMP: response time', 'icmppingsec[,3]', 0, 's'),
+    ],
+    `  add ping items to "${ICMP_TEMPLATE}"`,
+  )
+  await change(
+    'trigger.create',
+    [
+      {
+        description: 'Unreachable by ICMP ping',
+        expression: `max(/${ICMP_TEMPLATE}/icmpping[,3],#3)=0`,
+        priority: 4,
+      },
+      {
+        description: 'High ICMP packet loss (over 20% for 5 minutes)',
+        expression: `min(/${ICMP_TEMPLATE}/icmppingloss[,3],5m)>20 and min(/${ICMP_TEMPLATE}/icmppingloss[,3],5m)<100`,
+        priority: 2,
+      },
+    ],
+    `  add triggers to "${ICMP_TEMPLATE}"`,
+  )
+}
+
+async function ensureSite(site) {
+  console.log(`\nSite "${site.name}"`)
+  const groupid = await hostGroup(`Sites/${site.name}`)
+  const proxyid = await proxyId(site.proxy)
+  const snmpTemplate = await templateId(site.snmpTemplate || 'Network Generic Device by SNMP')
+  const icmpTemplate = await templateId(ICMP_TEMPLATE)
+
+  const ruleName = `${PREFIX}${site.name}`
+  const rule = {
+    name: ruleName,
+    iprange: site.ranges.map(normalizeRange).join(','),
+    delay: site.interval || '1h',
+    proxyid,
+    status: 0,
+    dchecks: [
+      { type: CHECK_ICMP, uniq: 0 },
+      // sysName becomes the visible host name when the device answers SNMP.
+      { type: CHECK_SNMPV2, key_: '1.3.6.1.2.1.1.5.0', snmp_community: '{$SNMP_COMMUNITY}', ports: '161', uniq: 0, name_source: 3 },
+    ],
+  }
+  const [existing] = await call('drule.get', { output: ['druleid'], filter: { name: [ruleName] } })
+  let druleid
+  if (existing) {
+    druleid = existing.druleid
+    await change('drule.update', { druleid, ...rule }, `update discovery rule "${ruleName}" (${rule.iprange}, every ${rule.delay})`)
+  } else {
+    const r = await change('drule.create', rule, `create discovery rule "${ruleName}" (${rule.iprange}, every ${rule.delay})`)
+    druleid = r.druleids?.[0] ?? 'new'
+  }
+
+  const base = (serviceType) => ({
+    evaltype: 0,
+    conditions: [
+      { conditiontype: COND_DRULE, operator: 0, value: druleid },
+      { conditiontype: COND_STATUS, operator: 0, value: '0' },
+      { conditiontype: COND_SERVICE_TYPE, operator: 0, value: String(serviceType) },
+    ],
+  })
+
+  await upsertAction({
+    name: `${PREFIX}${site.name}: reachable devices`,
+    eventsource: 1,
+    status: 0,
+    filter: base(CHECK_ICMP),
+    operations: [
+      { operationtype: OP_ADD_HOST },
+      { operationtype: OP_ADD_GROUP, opgroup: [{ groupid }] },
+      { operationtype: OP_LINK_TEMPLATE, optemplate: [{ templateid: icmpTemplate }] },
+    ],
+  })
+  await upsertAction({
+    name: `${PREFIX}${site.name}: SNMP devices`,
+    eventsource: 1,
+    status: 0,
+    filter: base(CHECK_SNMPV2),
+    operations: [
+      { operationtype: OP_ADD_HOST },
+      { operationtype: OP_ADD_GROUP, opgroup: [{ groupid }] },
+      // The SNMP template pings by itself, so the plain ICMP template is not needed.
+      { operationtype: OP_UNLINK_TEMPLATE, optemplate: [{ templateid: icmpTemplate }] },
+      { operationtype: OP_LINK_TEMPLATE, optemplate: [{ templateid: snmpTemplate }] },
+    ],
+  })
+}
+
+async function upsertAction(action) {
+  const [a] = await call('action.get', { output: ['actionid'], filter: { name: [action.name] } })
+  if (a) {
+    const { eventsource: _ignored, ...rest } = action
+    await change('action.update', { actionid: a.actionid, ...rest }, `update action "${action.name}"`)
+  } else {
+    await change('action.create', action, `create action "${action.name}"`)
+  }
+}
+
+async function ensureAutoregistration() {
+  console.log('\nServer auto-registration')
+  const groupid = await hostGroup('Servers')
+  const icmp = await templateId(ICMP_TEMPLATE)
+  for (const [os, template] of [
+    ['Linux', 'Linux by Zabbix agent'],
+    ['Windows', 'Windows by Zabbix agent'],
+  ]) {
+    await upsertAction({
+      name: `${PREFIX}${os} servers (agent auto-registration)`,
+      eventsource: 2,
+      status: 0,
+      filter: { evaltype: 0, conditions: [{ conditiontype: COND_HOST_METADATA, operator: 2, value: os }] },
+      operations: [
+        { operationtype: OP_ADD_HOST },
+        { operationtype: OP_ADD_GROUP, opgroup: [{ groupid }] },
+        { operationtype: OP_LINK_TEMPLATE, optemplate: [{ templateid: await templateId(template) }, { templateid: icmp }] },
+      ],
+    })
+  }
+}
+
+async function ensureDevice(d) {
+  const type = d.type || 'other'
+  const groupids = [await hostGroup(TYPE_GROUP[type])]
+  if (d.site) groupids.push(await hostGroup(`Sites/${d.site}`))
+  const site = sites.find((s) => s.name === d.site)
+  const proxyid = await proxyId(site?.proxy)
+
+  const isServer = type === 'server'
+  const snmp = !isServer && d.snmp !== false && Boolean(community)
+  const templates = []
+  if (d.template) templates.push(await templateId(d.template))
+  else if (isServer) templates.push(await templateId(d.os === 'windows' ? 'Windows by Zabbix agent' : 'Linux by Zabbix agent'))
+  else if (snmp) templates.push(await templateId(site?.snmpTemplate || 'Network Generic Device by SNMP'))
+  // Devices without an SNMP template still need ping (servers get it for latency too).
+  if (!snmp || isServer) templates.push(await templateId(ICMP_TEMPLATE))
+
+  const iface = snmp
+    ? { type: 2, main: 1, useip: 1, ip: d.ip, dns: '', port: '161', details: { version: 2, bulk: 1, community: '{$SNMP_COMMUNITY}' } }
+    : { type: 1, main: 1, useip: 1, ip: d.ip, dns: '', port: '10050' }
+
+  const [h] = await call('host.get', { output: ['hostid'], filter: { host: [d.name] } })
+  if (h) {
+    await change(
+      'host.massadd',
+      { hosts: [{ hostid: h.hostid }], groups: groupids.map((groupid) => ({ groupid })), templates: templates.map((templateid) => ({ templateid })) },
+      `device "${d.name}" exists: make sure it has its groups and templates`,
+    )
+  } else {
+    await change(
+      'host.create',
+      {
+        host: d.name,
+        groups: groupids.map((groupid) => ({ groupid })),
+        interfaces: [iface],
+        templates: templates.map((templateid) => ({ templateid })),
+        monitored_by: proxyid !== '0' ? 1 : 0,
+        ...(proxyid !== '0' ? { proxyid } : {}),
+      },
+      `create device "${d.name}" (${d.ip}, ${type}${snmp ? ', SNMP' : ', ping'})`,
+    )
+  }
+}
+
+// ---------------------------------------------------------------------------------------
+
+function fail(msg) {
+  console.error(`Error: ${msg}`)
+  process.exit(1)
+}
+
+async function main() {
+  if (!token) {
+    const { ZABBIX_USER: username, ZABBIX_PASSWORD: password } = process.env
+    if (!username || !password) fail('Set ZABBIX_TOKEN, or ZABBIX_USER and ZABBIX_PASSWORD.')
+    token = await call('user.login', { username, password })
+  }
+  const version = await call('apiinfo.version', {}).catch(() => '?')
+  console.log(`Zabbix ${version} at ${API}${DRY ? '  (dry run: nothing will change)' : ''}\n`)
+
+  console.log('Shared settings')
+  await ensureCommunityMacro()
+  await ensureIcmpTemplate()
+
+  for (const site of sites) await ensureSite(site)
+
+  if (config.serverAutoregistration) await ensureAutoregistration()
+
+  if (devices.length) {
+    console.log('\nKey devices')
+    for (const d of devices) await ensureDevice(d)
+  }
+
+  console.log(`\nDone.${DRY ? ' Run again without --dry-run to apply.' : ' Discovery runs on each rule\'s schedule; new devices appear in the dashboard as they are found.'}`)
+  if (!process.env.ZABBIX_TOKEN) await call('user.logout', []).catch(() => {})
+}
+
+main().catch((err) => fail(err.message))

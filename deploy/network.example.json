@@ -1,0 +1,38 @@
+{
+  "$comment": "Copy to network.json, describe your network, then run: npm run provision -- deploy/network.json --dry-run. Keys starting with $ are notes and are ignored.",
+
+  "snmpCommunity": "env:SNMP_COMMUNITY",
+  "serverAutoregistration": true,
+
+  "sites": [
+    {
+      "$comment": "One entry per location. Every IP range is scanned for devices that answer ping or SNMP.",
+      "name": "Head office",
+      "ranges": ["10.10.0.0/24", "10.10.1.0/24"],
+      "interval": "1h",
+      "snmpTemplate": "Network Generic Device by SNMP"
+    },
+    {
+      "$comment": "A branch reached through a Zabbix proxy installed at that site (name as registered in Zabbix).",
+      "name": "Warehouse",
+      "ranges": ["10.20.0.1-10.20.0.254"],
+      "interval": "1h",
+      "proxy": "proxy-warehouse"
+    }
+  ],
+
+  "devices": [
+    {
+      "$comment": "Key equipment you want named and typed precisely. type: core, switch, router, firewall, ap, server, other.",
+      "name": "core-sw-01",
+      "ip": "10.10.0.2",
+      "site": "Head office",
+      "type": "core",
+      "template": "Cisco IOS by SNMP"
+    },
+    { "name": "fw-edge-01", "ip": "10.10.0.1", "site": "Head office", "type": "firewall" },
+    { "name": "rtr-wan-01", "ip": "10.10.0.254", "site": "Head office", "type": "router" },
+    { "name": "ap-warehouse-01", "ip": "10.20.0.50", "site": "Warehouse", "type": "ap", "snmp": false },
+    { "name": "srv-files-01", "ip": "10.10.1.10", "site": "Head office", "type": "server", "os": "windows" }
+  ]
+}

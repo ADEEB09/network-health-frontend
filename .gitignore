@@ -22,3 +22,13 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local secrets
+.env
+backend/.env
+
+# Local Zabbix lab started from the project root (dev only, has lab passwords). Not for deployment.
+/compose.yaml
+
+# Real network description for provisioning (may hold internal addresses).
+deploy/network.json

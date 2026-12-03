@@ -1,0 +1,27 @@
+# Network Health dashboard for production.
+#   cd deploy && cp .env.example .env   # then edit .env
+#   docker compose up -d --build
+name: network-health
+
+services:
+  web:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: network-health:latest
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "${NH_PORT:-8090}:8080"
+    # Lets the container reach a Zabbix that is published on this same server's ports
+    # (ZABBIX_API_URL=http://host.docker.internal:<port>/api_jsonrpc.php).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
