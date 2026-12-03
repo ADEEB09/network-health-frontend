@@ -175,7 +175,9 @@ export function NetworkPerformance({
   onRangeChange: (r: RangeKey) => void
 }) {
   const { data, dataKey, fetchedAt } = useMetrics(source, null, range, tick)
-  const scope = source.mode === 'demo' ? 'network average' : undefined
+  // Live traffic sums each host's busiest interface (see data/live.ts), so say so honestly.
+  const scope = 'network average'
+  const trafficScope = source.mode === 'demo' ? 'network total' : 'busiest links'
   return (
     <section className="section" aria-labelledby="perf-title">
       <div className="section-head">
@@ -196,7 +198,7 @@ export function NetworkPerformance({
             dataKey={dataKey}
             fetchedAt={fetchedAt}
             range={range}
-            scope={k === 'traffic' && scope ? 'network total' : scope}
+            scope={k === 'traffic' ? trafficScope : scope}
             style={stagger(n + 4)}
           />
         ))}

@@ -33,6 +33,16 @@ function statusOf(host: ZbxHost): HostStatus {
   return 'unknown'
 }
 
+// Network-wide charts aggregate at most this many hosts, so a refresh stays light even on a
+// large installation.
+const MAX_NETWORK_HOSTS = 30
+// Network-wide 24h charts read hourly trends for everything older than this, raw history after.
+const TREND_SPLIT_MS = 2 * 60 * 60 * 1000
+// The item catalogue changes rarely; re-read it every few minutes, not on every refresh.
+const ITEM_CACHE_MS = 5 * 60 * 1000
+
+const isChartable = (i: ZbxItem) => i.value_type === '0' || i.value_type === '3'
+
 /** Pick the most useful item for a metric on one host. */
 function pickItem(items: ZbxItem[], metric: MetricKey): ZbxItem | undefined {
   const candidates = items.filter((i) => METRIC_KEYS[metric].some((k) => i.key_.startsWith(k)))
@@ -42,6 +52,10 @@ function pickItem(items: ZbxItem[], metric: MetricKey): ZbxItem | undefined {
       candidates.find((i) => i.key_ === 'system.cpu.util[,idle]') ??
       candidates[0]
     )
+  }
+  if (metric === 'trafficIn' || metric === 'trafficOut') {
+    // A switch has dozens of interfaces; the busiest one is almost always the uplink.
+    return [...candidates].sort((a, b) => (Number(b.lastvalue) || 0) - (Number(a.lastvalue) || 0))[0]
   }
   return candidates[0]
 }
@@ -54,24 +68,75 @@ function toNumber(raw: string, item: ZbxItem, metric: MetricKey): number {
   return v
 }
 
-/** Average raw points into evenly spaced buckets so every range draws the same density. */
-function downsample(points: Point[], from: number, to: number): Point[] {
+/** Average raw points into evenly spaced buckets (index -> mean), so every range draws the same density. */
+function bucketize(points: Point[], from: number, to: number): Map<number, number> {
   const step = (to - from) / CHART_POINTS
-  const buckets = new Map<number, { sum: number; n: number }>()
+  const acc = new Map<number, { sum: number; n: number }>()
   for (const p of points) {
     const b = Math.min(CHART_POINTS - 1, Math.floor((p.t - from) / step))
     if (b < 0) continue
-    const cur = buckets.get(b) ?? { sum: 0, n: 0 }
+    const cur = acc.get(b) ?? { sum: 0, n: 0 }
     cur.sum += p.v
     cur.n++
-    buckets.set(b, cur)
+    acc.set(b, cur)
   }
-  return [...buckets.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([b, { sum, n }]) => ({ t: from + (b + 0.5) * step, v: sum / n }))
+  return new Map([...acc].map(([b, { sum, n }]) => [b, sum / n]))
+}
+
+function toPoints(buckets: Map<number, number>, from: number, to: number): Point[] {
+  const step = (to - from) / CHART_POINTS
+  return [...buckets.entries()].sort((a, b) => a[0] - b[0]).map(([b, v]) => ({ t: from + (b + 0.5) * step, v }))
+}
+
+/**
+ * Raw points per item for [from, to]. With `useTrends`, everything older than TREND_SPLIT_MS
+ * comes from hourly trends, which keeps a 24h, many-host request small.
+ */
+async function fetchPoints(items: ZbxItem[], metric: MetricKey, from: number, to: number, useTrends: boolean) {
+  const byId = new Map(items.map((i) => [i.itemid, i]))
+  const out = new Map<string, Point[]>(items.map((i) => [i.itemid, []]))
+  const add = (itemid: string, t: number, raw: string) => {
+    const item = byId.get(itemid)
+    if (item) out.get(itemid)!.push({ t, v: toNumber(raw, item, metric) })
+  }
+
+  const split = useTrends ? to - TREND_SPLIT_MS : from
+  const byType = new Map<number, string[]>()
+  for (const i of items) {
+    const vt = Number(i.value_type)
+    byType.set(vt, [...(byType.get(vt) ?? []), i.itemid])
+  }
+
+  await Promise.all([
+    useTrends
+      ? api.getTrends(items.map((i) => i.itemid), from, split).then((rows) => {
+          // A trend row covers one hour starting at `clock`; plot it mid-hour.
+          for (const r of rows) add(r.itemid, Number(r.clock) * 1000 + 30 * 60 * 1000, r.value_avg)
+        })
+      : Promise.resolve(),
+    ...[...byType].map(([vt, ids]) =>
+      api.getHistory(ids, vt, split, to).then((rows) => {
+        for (const r of rows) add(r.itemid, Number(r.clock) * 1000, r.value)
+      }),
+    ),
+  ])
+  return out
 }
 
 export function createLiveSource(): DataSource {
+  const itemCache = new Map<string, { at: number; items: Promise<ZbxItem[]> }>()
+  const prefixes = Object.values(METRIC_KEYS).flat()
+
+  function chartItems(hostId: string | null): Promise<ZbxItem[]> {
+    const key = hostId ?? '*'
+    const hit = itemCache.get(key)
+    if (hit && Date.now() - hit.at < ITEM_CACHE_MS) return hit.items
+    const items = api.getItemsByKeyPrefix(prefixes, hostId ? [hostId] : undefined).then((all) => all.filter(isChartable))
+    itemCache.set(key, { at: Date.now(), items })
+    items.catch(() => itemCache.delete(key)) // never cache a failure
+    return items
+  }
+
   return {
     mode: 'live',
     requiresLogin: true,
@@ -123,20 +188,39 @@ export function createLiveSource(): DataSource {
     async metrics(hostId, range) {
       const to = Date.now()
       const from = to - RANGE_MS[range]
-      const prefixes = Object.values(METRIC_KEYS).flat()
-      const items = await api.getItemsByKeyPrefix(prefixes, hostId ? [hostId] : undefined)
+      const items = await chartItems(hostId)
 
-      // Network-wide view in Live mode: chart the first host that reports each metric.
+      // One item per host and metric. Network-wide: up to MAX_NETWORK_HOSTS hosts, aggregated
+      // per time bucket (traffic is summed, everything else averaged).
+      const byHost = new Map<string, ZbxItem[]>()
+      for (const i of items) byHost.set(i.hostid, [...(byHost.get(i.hostid) ?? []), i])
+
       const result: MetricSet = {}
       await Promise.all(
         (Object.keys(METRIC_KEYS) as MetricKey[]).map(async (metric) => {
-          const item = pickItem(items, metric)
-          if (!item) return
-          const vt = Number(item.value_type)
-          if (vt !== 0 && vt !== 3) return
-          const raw = await api.getHistory([item.itemid], vt, from, to)
-          const points = raw.map((p) => ({ t: Number(p.clock) * 1000, v: toNumber(p.value, item, metric) }))
-          result[metric] = downsample(points, from, to)
+          const picked: ZbxItem[] = []
+          for (const own of byHost.values()) {
+            const item = pickItem(own, metric)
+            if (item) picked.push(item)
+            if (picked.length >= MAX_NETWORK_HOSTS) break
+          }
+          if (!picked.length) return
+
+          const useTrends = hostId === null && range === '24h'
+          const raw = await fetchPoints(picked, metric, from, to, useTrends)
+          const sum = metric === 'trafficIn' || metric === 'trafficOut'
+          const acc = new Map<number, { total: number; n: number }>()
+          for (const points of raw.values()) {
+            for (const [b, v] of bucketize(points, from, to)) {
+              const cur = acc.get(b) ?? { total: 0, n: 0 }
+              cur.total += v
+              cur.n++
+              acc.set(b, cur)
+            }
+          }
+          if (!acc.size) return
+          const merged = new Map([...acc].map(([b, { total, n }]) => [b, sum ? total : total / n]))
+          result[metric] = toPoints(merged, from, to)
         }),
       )
       return result

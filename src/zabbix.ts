@@ -1,5 +1,7 @@
 // Minimal typed Zabbix 8.0 JSON-RPC client. The session token travels as a Bearer header.
-// All calls go through the Vite dev proxy at /zbx (see vite.config.ts).
+// All calls go to /zbx on the app's own origin: the Vite dev proxy in development
+// (vite.config.ts) and nginx in production (deploy/nginx). The browser never talks to
+// the monitoring server directly, so there is no CORS setup and its address stays private.
 
 export interface ZbxInterface {
   ip: string
@@ -40,21 +42,74 @@ export interface ZbxItem {
 }
 
 export interface ZbxHistoryPoint {
+  itemid: string
   clock: string
   value: string
 }
 
-let token: string | null = null
+export interface ZbxTrendPoint {
+  itemid: string
+  clock: string
+  value_avg: string
+}
+
+// The session token lives in sessionStorage: it survives a page reload but is gone when the
+// tab closes, and it is never shared between tabs. (The CSP set by nginx blocks injected
+// scripts, which is what would otherwise make storage readable to an attacker.)
+const TOKEN_KEY = 'nh.session'
+const REQUEST_TIMEOUT_MS = 20_000
+
+let token: string | null = readToken()
+
+function readToken(): string | null {
+  try {
+    return sessionStorage.getItem(TOKEN_KEY)
+  } catch {
+    return null
+  }
+}
+
+function setToken(next: string | null) {
+  token = next
+  try {
+    if (next) sessionStorage.setItem(TOKEN_KEY, next)
+    else sessionStorage.removeItem(TOKEN_KEY)
+  } catch {
+    // Storage unavailable (private mode quirks): the session simply won't survive a reload.
+  }
+}
+
+// Notified when the server rejects our token (expired, logged out elsewhere, user disabled).
+const expiryListeners = new Set<() => void>()
+
+/** Subscribe to session expiry. Returns an unsubscribe function. */
+export function onSessionExpired(listener: () => void): () => void {
+  expiryListeners.add(listener)
+  return () => expiryListeners.delete(listener)
+}
+
+const EXPIRED = /session terminated|re-login|not authori[sz]ed|session.*expired/i
 
 async function rpc<T>(method: string, params: unknown): Promise<T> {
-  const res = await fetch('/zbx', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json-rpc',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify({ jsonrpc: '2.0', method, params, id: 1 }),
-  })
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS)
+  let res: Response
+  try {
+    res = await fetch('/zbx', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json-rpc',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', method, params, id: 1 }),
+      signal: ctrl.signal,
+    })
+  } catch (err) {
+    if (ctrl.signal.aborted) throw new Error('The monitoring server did not respond in time.')
+    throw err
+  } finally {
+    clearTimeout(timer)
+  }
   if (!res.ok) {
     throw new Error(`The monitoring server responded with HTTP ${res.status}.`)
   }
@@ -62,13 +117,18 @@ async function rpc<T>(method: string, params: unknown): Promise<T> {
   if (body.error) {
     // `data` carries the human-readable reason ("Incorrect user name or password…");
     // `message` is a generic class like "Application error.".
-    throw new Error(body.error.data || body.error.message)
+    const reason: string = body.error.data || body.error.message
+    if (token && method !== 'user.login' && method !== 'user.logout' && EXPIRED.test(reason)) {
+      setToken(null)
+      expiryListeners.forEach((l) => l())
+    }
+    throw new Error(reason)
   }
   return body.result as T
 }
 
 export async function login(username: string, password: string): Promise<void> {
-  token = await rpc<string>('user.login', { username, password })
+  setToken(await rpc<string>('user.login', { username, password }))
 }
 
 export function logout(): void {
@@ -76,7 +136,7 @@ export function logout(): void {
     // Best effort: end the server session too, but never block the UI on it.
     rpc('user.logout', []).catch(() => {})
   }
-  token = null
+  setToken(null)
 }
 
 export function isLoggedIn(): boolean {
@@ -127,13 +187,22 @@ export function getHistory(
   timeTill: number,
 ): Promise<ZbxHistoryPoint[]> {
   return rpc<ZbxHistoryPoint[]>('history.get', {
-    output: ['clock', 'value'],
+    output: ['itemid', 'clock', 'value'],
     history: valueType,
     itemids,
     time_from: Math.floor(timeFrom / 1000),
     time_till: Math.floor(timeTill / 1000),
     sortfield: 'clock',
     sortorder: 'ASC',
-    limit: 10000,
+  })
+}
+
+/** Hourly averages (much lighter than raw history for long, many-item ranges). */
+export function getTrends(itemids: string[], timeFrom: number, timeTill: number): Promise<ZbxTrendPoint[]> {
+  return rpc<ZbxTrendPoint[]>('trend.get', {
+    output: ['itemid', 'clock', 'value_avg'],
+    itemids,
+    time_from: Math.floor(timeFrom / 1000),
+    time_till: Math.floor(timeTill / 1000),
   })
 }

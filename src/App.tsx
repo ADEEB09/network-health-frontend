@@ -1,16 +1,18 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import './App.css'
-import { DEFAULT_MODE, STORAGE_KEYS } from './config'
+import { DEFAULT_MODE, DEMO_ENABLED, STORAGE_KEYS } from './config'
 import { getSource } from './data/source'
 import type { DataMode } from './data/types'
 import { useTheme } from './hooks/useTheme'
+import { isLoggedIn, onSessionExpired } from './zabbix'
 import { Login } from './components/Login'
 import { Shell } from './components/Shell'
 
 const DEMO_SESSION = 'nh.demo-session'
 
 function readMode(): DataMode {
+  if (!DEMO_ENABLED) return 'live'
   const saved = localStorage.getItem(STORAGE_KEYS.mode)
   return saved === 'live' || saved === 'demo' ? saved : DEFAULT_MODE
 }
@@ -22,8 +24,20 @@ export default function App() {
   const [signedIn, setSignedIn] = useState<Record<DataMode, boolean>>(() => ({
     // Demo has no real session; remember it for the tab so a reload stays on the dashboard.
     demo: sessionStorage.getItem(DEMO_SESSION) === '1',
-    live: false,
+    // A Live session token survives reloads (sessionStorage, see zabbix.ts).
+    live: isLoggedIn(),
   }))
+  const [notice, setNotice] = useState<string | null>(null)
+
+  // The server rejected our token (expired or revoked): back to sign-in, and say why.
+  useEffect(
+    () =>
+      onSessionExpired(() => {
+        setSignedIn((s) => ({ ...s, live: false }))
+        setNotice('Your session has expired. Please sign in again.')
+      }),
+    [],
+  )
 
   function setMode(next: DataMode) {
     setModeState(next)
@@ -40,6 +54,7 @@ export default function App() {
 
   // From inside the dashboard: Demo needs no sign-in; Live asks for one if there's no session yet.
   function switchModeFromShell(next: DataMode) {
+    if (next === 'demo' && !DEMO_ENABLED) return
     if (next === 'demo') markSignedIn('demo', true)
     setMode(next)
   }
@@ -71,7 +86,15 @@ export default function App() {
         </m.div>
       ) : (
         <m.div key="login" className="screen" {...fade}>
-          <Login mode={mode} onModeChange={setMode} onSignedIn={() => markSignedIn(mode, true)} />
+          <Login
+            mode={mode}
+            notice={notice}
+            onModeChange={setMode}
+            onSignedIn={() => {
+              setNotice(null)
+              markSignedIn(mode, true)
+            }}
+          />
         </m.div>
       )}
     </AnimatePresence>

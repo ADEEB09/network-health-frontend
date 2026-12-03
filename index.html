@@ -7,16 +7,11 @@
     <meta name="color-scheme" content="light dark" />
     <!-- The product name is set from src/config.ts at startup. -->
     <title>Dashboard</title>
-    <script>
-      // Apply the saved or system theme before first paint, so there is no light/dark flash.
-      ;(function () {
-        try {
-          var saved = localStorage.getItem('nh.theme')
-          var dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches
-          document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-        } catch (e) {}
-      })()
-    </script>
+    <meta name="referrer" content="no-referrer" />
+    <!-- Theme before first paint (no flash), then runtime settings. Both are plain files,
+         not inline scripts, so the production Content-Security-Policy can stay strict. -->
+    <script src="/theme-init.js"></script>
+    <script src="/config.js"></script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,5 +1,5 @@
 import { FlaskConical, LayoutDashboard, LogOut, Moon, Radio, Server, Sun, SunMoon, TriangleExclamationPoint } from 'lucide-react'
-import { APP_NAME } from '../config'
+import { APP_NAME, DEMO_ENABLED } from '../config'
 import type { DataMode } from '../data/types'
 import type { ThemePref } from '../hooks/useTheme'
 import { useNow } from '../hooks/useNow'
@@ -74,16 +74,18 @@ export function TopBar(p: Props) {
           </span>
         </button>
 
-        <Segmented
-          size="sm"
-          label="Data source"
-          value={p.mode}
-          onChange={p.onModeChange}
-          options={[
-            { value: 'demo', label: 'Demo', icon: <FlaskConical size={13} aria-hidden="true" /> },
-            { value: 'live', label: 'Live', icon: <Radio size={13} aria-hidden="true" /> },
-          ]}
-        />
+        {DEMO_ENABLED && (
+          <Segmented
+            size="sm"
+            label="Data source"
+            value={p.mode}
+            onChange={p.onModeChange}
+            options={[
+              { value: 'demo', label: 'Demo', icon: <FlaskConical size={13} aria-hidden="true" /> },
+              { value: 'live', label: 'Live', icon: <Radio size={13} aria-hidden="true" /> },
+            ]}
+          />
+        )}
 
         <button
           type="button"

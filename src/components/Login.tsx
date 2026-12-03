@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { FlaskConical, Radio } from 'lucide-react'
-import { APP_NAME, APP_TAGLINE } from '../config'
+import { APP_NAME, APP_TAGLINE, DEMO_ENABLED } from '../config'
 import { getSource } from '../data/source'
 import type { DataMode } from '../data/types'
 import { BrandMark } from './BrandMark'
@@ -9,11 +9,13 @@ import { Segmented } from './Segmented'
 
 interface Props {
   mode: DataMode
+  /** Shown where errors go, e.g. after a session expired. */
+  notice?: string | null
   onModeChange: (mode: DataMode) => void
   onSignedIn: () => void
 }
 
-export function Login({ mode, onModeChange, onSignedIn }: Props) {
+export function Login({ mode, notice, onModeChange, onSignedIn }: Props) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -34,8 +36,8 @@ export function Login({ mode, onModeChange, onSignedIn }: Props) {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       setError(
-        /fetch|network|HTTP/i.test(msg)
-          ? "Can't reach the monitoring server. Check it is running, or switch to Demo."
+        /fetch|network|HTTP|respond/i.test(msg)
+          ? `Can't reach the monitoring server. Check it is running${DEMO_ENABLED ? ', or switch to Demo' : ''}.`
           : msg,
       )
       setBusy(false)
@@ -51,18 +53,20 @@ export function Login({ mode, onModeChange, onSignedIn }: Props) {
           <p>{APP_TAGLINE}</p>
         </div>
 
-        <Segmented
-          label="Data source"
-          value={mode}
-          onChange={(m) => {
-            setError(null)
-            onModeChange(m)
-          }}
-          options={[
-            { value: 'demo', label: 'Demo', icon: <FlaskConical size={15} aria-hidden="true" /> },
-            { value: 'live', label: 'Live', icon: <Radio size={15} aria-hidden="true" /> },
-          ]}
-        />
+        {DEMO_ENABLED && (
+          <Segmented
+            label="Data source"
+            value={mode}
+            onChange={(m) => {
+              setError(null)
+              onModeChange(m)
+            }}
+            options={[
+              { value: 'demo', label: 'Demo', icon: <FlaskConical size={15} aria-hidden="true" /> },
+              { value: 'live', label: 'Live', icon: <Radio size={15} aria-hidden="true" /> },
+            ]}
+          />
+        )}
         {/* Fixed-height hint: switching modes never moves the form. */}
         <p className="login-hint">
           {demo
@@ -97,7 +101,7 @@ export function Login({ mode, onModeChange, onSignedIn }: Props) {
         </button>
 
         <p className="login-error" role="alert">
-          {error}
+          {error ?? notice}
         </p>
       </form>
     </main>
