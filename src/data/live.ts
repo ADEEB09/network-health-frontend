@@ -14,19 +14,50 @@ const METRIC_KEYS: Record<MetricKey, string[]> = {
   cpu: ['system.cpu.util'],
 }
 
-function guessKind(name: string, group: string): HostKind {
-  const s = `${name} ${group}`.toLowerCase()
+// Host groups created by scripts/zabbix-provision.mjs: "Sites/<location>" and "Network/<type>".
+const SITE_PREFIX = 'Sites/'
+
+/** Device type from the host's groups first (set deliberately), then from its name. */
+function guessKind(name: string, groups: string[]): HostKind {
+  // Zabbix puts every discovered host in "Discovered hosts"; that says nothing about its type.
+  const byGroup = groups
+    .filter((g) => !g.startsWith(SITE_PREFIX) && g !== 'Discovered hosts')
+    .join(' ')
+    .toLowerCase()
+  if (byGroup) {
+    const k = kindFrom(byGroup)
+    if (k !== 'other') return k
+  }
+  return kindFrom(name.toLowerCase())
+}
+
+function kindFrom(s: string): HostKind {
   if (/core/.test(s)) return 'core'
   if (/fw|firewall/.test(s)) return 'firewall'
   if (/\bap\b|ap-|wifi|wi-fi|wlan|wireless/.test(s)) return 'ap'
   if (/rtr|router|wan/.test(s)) return 'router'
   if (/sw|switch/.test(s)) return 'access'
-  if (/srv|server|host|linux|windows/.test(s)) return 'server'
+  if (/srv|server|linux|windows/.test(s)) return 'server'
   return 'other'
 }
 
-function statusOf(host: ZbxHost): HostStatus {
+/** Where the host is: its "Sites/..." group, else its first group. */
+function locationOf(groups: string[]): string {
+  const site = groups.find((g) => g.startsWith(SITE_PREFIX))
+  return site ? site.slice(SITE_PREFIX.length) : (groups[0] ?? '')
+}
+
+/** The ping reachability item (icmpping or icmpping[...]), if the host has one. */
+const isReachItem = (i: ZbxItem) => i.key_ === 'icmpping' || i.key_.startsWith('icmpping[')
+
+/**
+ * Up/down. Ping is the truth for network gear: many devices have no agent, and an SNMP
+ * timeout (wrong community) does not mean the device is down. Without a ping result,
+ * fall back to the availability Zabbix reports for the host's interfaces.
+ */
+function statusOf(host: ZbxHost, reach: ZbxItem | undefined): HostStatus {
   if (host.status !== '0') return 'unknown'
+  if (reach && reach.lastvalue !== '') return reach.lastvalue === '1' ? 'up' : 'down'
   const states = host.interfaces.map((i) => i.available)
   if (states.includes('1')) return 'up'
   if (states.includes('2')) return 'down'
@@ -146,7 +177,7 @@ export function createLiveSource(): DataSource {
     async snapshot() {
       const [zHosts, triggers] = await Promise.all([api.getHosts(), api.getProblems()])
       const items = zHosts.length
-        ? await api.getItemsByKeyPrefix(['icmppingsec', 'system.cpu.util'], zHosts.map((h) => h.hostid))
+        ? await api.getItemsByKeyPrefix(['icmpping', 'system.cpu.util'], zHosts.map((h) => h.hostid))
         : []
 
       const hosts: Host[] = zHosts.map((h) => {
@@ -154,14 +185,14 @@ export function createLiveSource(): DataSource {
         const lat = pickItem(own, 'latency')
         const cpu = pickItem(own, 'cpu')
         const main = h.interfaces.find((i) => i.main === '1') ?? h.interfaces[0]
-        const group = h.hostgroups[0]?.name ?? ''
+        const groups = h.hostgroups.map((g) => g.name)
         return {
           id: h.hostid,
           name: h.name || h.host,
-          kind: guessKind(h.name || h.host, group),
+          kind: guessKind(h.name || h.host, groups),
           ip: main ? main.ip || main.dns : '',
-          group,
-          status: statusOf(h),
+          group: locationOf(groups),
+          status: statusOf(h, own.find(isReachItem)),
           enabled: h.status === '0',
           latencyMs: lat && lat.lastvalue !== '' ? toNumber(lat.lastvalue, lat, 'latency') : null,
           cpu: cpu && cpu.lastvalue !== '' ? toNumber(cpu.lastvalue, cpu, 'cpu') : null,

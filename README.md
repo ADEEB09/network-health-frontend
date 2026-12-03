@@ -32,6 +32,20 @@ to `http://localhost:8081`. To use another Zabbix, create `.env.local` with:
 ZABBIX_URL=http://your-zabbix-host:port
 ```
 
+## Monitoring the company network
+
+The dashboard shows whatever Zabbix monitors. To bring every site, switch, router,
+firewall, access point and server in, describe the network in `deploy/network.json` and run:
+
+```sh
+npm run provision -- deploy/network.json --dry-run
+npm run provision -- deploy/network.json
+```
+
+It sets up auto-discovery per site, ping and SNMP monitoring, server auto-registration, and
+the groups the dashboard uses for location and device type. Step-by-step rollout (firewall
+ports, SNMP, remote-site proxies, agents): [docs/network-onboarding.md](docs/network-onboarding.md).
+
 ## Production deployment
 
 Needs Docker with Compose on the server, and network access from that server to the Zabbix
