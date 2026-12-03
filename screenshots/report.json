@@ -1,18 +1,18 @@
 {
-  "url": "http://127.0.0.1:5173/",
+  "url": "http://127.0.0.1:4173/",
   "consoleErrors": [],
   "layoutShift": {
     "load-light": {
       "total": 0.0001,
       "entries": [
         {
-          "value": 0.00001757490997942387,
+          "value": 0.00002060546875,
           "sources": [
             "STRONG"
           ]
         },
         {
-          "value": 0.00003684698243527092,
+          "value": 0.00003945464041334448,
           "sources": [
             "#text"
           ]
@@ -23,21 +23,17 @@
       "total": 0,
       "entries": []
     },
-    "auto-refresh-light": {
-      "total": 0,
-      "entries": []
-    },
     "load-dark": {
       "total": 0.0001,
       "entries": [
         {
-          "value": 0.00001757490997942387,
+          "value": 0.00002060546875,
           "sources": [
             "STRONG"
           ]
         },
         {
-          "value": 0.00003684698243527092,
+          "value": 0.00003945464041334448,
           "sources": [
             "#text"
           ]
@@ -52,13 +48,13 @@
       "total": 0.0001,
       "entries": [
         {
-          "value": 0.000040728598833084106,
+          "value": 0.00004775170236825943,
           "sources": [
             "STRONG"
           ]
         },
         {
-          "value": 0.00008669060965379079,
+          "value": 0.00009282569711407027,
           "sources": [
             "#text"
           ]
@@ -69,13 +65,13 @@
       "total": 0.0001,
       "entries": [
         {
-          "value": 0.00002872650135579207,
+          "value": 0.00003368000329313836,
           "sources": [
             "STRONG"
           ]
         },
         {
-          "value": 0.00010761380595707709,
+          "value": 0.00011522962633389621,
           "sources": [
             "#text"
           ]

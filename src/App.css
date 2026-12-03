@@ -16,9 +16,10 @@
 
 .display {
   font-size: clamp(1.75rem, 1.2rem + 1.8vw, 2.6rem);
-  line-height: 1.08;
-  letter-spacing: -0.025em;
-  font-weight: 700;
+  line-height: 1.06;
+  letter-spacing: -0.032em;
+  font-weight: 600;
+  text-wrap: balance;
   margin: 0;
 }
 
@@ -26,14 +27,14 @@
   font-size: 1.25rem;
   line-height: 1.2;
   letter-spacing: -0.015em;
-  font-weight: 650;
+  font-weight: 590;
   margin: 0;
 }
 
 .eyebrow {
-  font-size: 0.75rem;
+  font-size: 0.6875rem;
   line-height: 1.3;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
   font-weight: 600;
   color: var(--text-3);
@@ -211,7 +212,7 @@
   background: var(--bad);
   color: #fff;
   font-size: 0.6875rem;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 18px;
   text-align: center;
   transition: transform var(--dur-base) var(--ease-out), opacity var(--dur-base) var(--ease-out);
@@ -258,7 +259,7 @@
   font-size: 1.75rem;
   line-height: 1.1;
   letter-spacing: -0.025em;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .login-brand p {
@@ -352,7 +353,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.015em;
   font-size: 1.0625rem;
   min-width: 0;
@@ -458,7 +459,7 @@
 .card-title {
   margin: 0;
   font-size: 0.9375rem;
-  font-weight: 650;
+  font-weight: 590;
   letter-spacing: -0.01em;
   display: flex;
   align-items: center;
@@ -545,7 +546,7 @@
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--hero-color) 16%, transparent);
   color: var(--hero-text);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.8125rem;
   letter-spacing: 0.01em;
 }
@@ -566,7 +567,7 @@
   font-size: 1.5rem;
   line-height: 1.1;
   letter-spacing: -0.02em;
-  font-weight: 700;
+  font-weight: 550;
 }
 
 .hero-count > span {
@@ -616,15 +617,15 @@
 
 .ring-label strong {
   font-size: 2.75rem;
-  letter-spacing: -0.04em;
-  font-weight: 700;
+  letter-spacing: -0.045em;
+  font-weight: 500;
 }
 
 .ring-label > span {
   margin-top: 6px;
-  font-size: 0.75rem;
+  font-size: 0.625rem;
   color: var(--text-3);
-  letter-spacing: 0.04em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   font-weight: 600;
 }
@@ -710,14 +711,14 @@
   font-size: 2rem;
   line-height: 1;
   letter-spacing: -0.03em;
-  font-weight: 700;
+  font-weight: 550;
 }
 
 .tile-value small {
   font-size: 0.95rem;
   letter-spacing: 0;
   color: var(--text-3);
-  font-weight: 600;
+  font-weight: 500;
   margin-left: 4px;
 }
 
@@ -780,7 +781,7 @@
 
 .breakdown-count {
   text-align: right;
-  font-weight: 650;
+  font-weight: 590;
 }
 
 /* ---------- Severity badge + dots ---------- */
@@ -798,7 +799,7 @@
   background: color-mix(in srgb, var(--c) 14%, transparent);
   color: var(--t);
   font-size: 0.75rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.01em;
   white-space: nowrap;
 }
@@ -912,7 +913,7 @@
   font-size: 1.625rem;
   line-height: 1.1;
   letter-spacing: -0.025em;
-  font-weight: 700;
+  font-weight: 550;
   margin-top: 4px;
 }
 
@@ -1009,7 +1010,7 @@
 
 .chart-tooltip strong {
   color: var(--text-1);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .chart-tooltip i {
@@ -1099,7 +1100,7 @@
 
 .chip .num {
   color: var(--text-3);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .toolbar-spacer {
@@ -1262,7 +1263,7 @@
 }
 
 .host-name {
-  font-weight: 650;
+  font-weight: 590;
   letter-spacing: -0.01em;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1283,7 +1284,7 @@
   align-items: center;
   gap: 7px;
   font-size: 0.75rem;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-2);
   white-space: nowrap;
 }
@@ -1316,7 +1317,7 @@
 
 .host-stat strong {
   font-size: 1rem;
-  font-weight: 650;
+  font-weight: 590;
   letter-spacing: -0.01em;
 }
 
@@ -1352,7 +1353,7 @@
   background: var(--bad);
   color: #fff;
   font-size: 0.6875rem;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 20px;
   text-align: center;
   box-shadow: 0 0 0 2px var(--glass-solid);
@@ -1416,7 +1417,7 @@
   font-size: 1.375rem;
   line-height: 1.2;
   letter-spacing: -0.02em;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .facts {
@@ -1442,7 +1443,7 @@
 
 .fact dd {
   margin: 0;
-  font-weight: 650;
+  font-weight: 590;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1557,6 +1558,7 @@
   from {
     opacity: 0;
     transform: translateY(8px);
+    filter: blur(4px);
   }
 }
 
@@ -1564,6 +1566,52 @@
   from {
     opacity: 0;
     transform: translateY(14px);
+    filter: blur(6px);
+  }
+}
+
+/* Sheet content settles in just behind the panel's slide (one entrance for the container,
+   short non-uniform delays, all done within ~300ms). */
+.sheet-body > * {
+  animation: settle 320ms var(--ease-out) both;
+}
+.sheet-body > :nth-child(1) { animation-delay: 60ms; }
+.sheet-body > :nth-child(2) { animation-delay: 100ms; }
+.sheet-body > :nth-child(3) { animation-delay: 130ms; }
+.sheet-body > :nth-child(n + 4) { animation-delay: 155ms; }
+
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* The "live" dot breathes slowly while all is well: a quiet sign the page is alive. */
+.updated:not(.is-refreshing):not(.is-error) .updated-dot::after {
+  animation: breathe 3.2s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+}
+
+/* The hero's status glow drifts very slowly, like light moving behind frosted glass. */
+.hero::before {
+  animation: drift 18s ease-in-out infinite alternate;
+}
+
+@keyframes drift {
+  to {
+    transform: translate(12%, 10%) scale(1.15);
   }
 }
 
@@ -1659,6 +1707,9 @@
   .sev-badge.sev-5 .sev-dot::after,
   .status-dot.down::after,
   .updated.is-refreshing .updated-dot::after,
+  .updated .updated-dot::after,
+  .hero::before,
+  .sheet-body > *,
   .sev-badge.is-new::before {
     animation: none;
   }

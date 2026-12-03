@@ -1,6 +1,8 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
+// Inter with optical sizing: tighter "display" cuts at large sizes, open text cuts small.
+import '@fontsource-variable/inter/opsz.css'
 import './index.css'
 import App from './App.tsx'
 import { APP_NAME } from './config'

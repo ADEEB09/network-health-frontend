@@ -53,5 +53,6 @@ export function headline(s: HealthSummary): string {
   const parts: string[] = []
   if (s.down) parts.push(`${s.down} ${s.down === 1 ? 'host' : 'hosts'} down`)
   if (s.problems) parts.push(`${s.problems} active ${s.problems === 1 ? 'problem' : 'problems'}`)
-  return parts.join(' · ') || 'Performance below target'
+  // Non-breaking spaces keep each phrase whole, so a line never ends on a bare number.
+  return parts.map((p) => p.replace(/ /g, ' ')).join(' · ') || 'Performance below target'
 }
