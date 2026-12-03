@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import { X } from 'lucide-react'
 
 interface Props {
@@ -49,14 +49,14 @@ export function Sheet({ open, onClose, label, header, children }: Props) {
     <AnimatePresence>
       {open && (
         <div className="sheet-root">
-          <motion.div
+          <m.div
             className="sheet-scrim"
             onClick={onClose}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1, transition: { duration: 0.3, ease: DRAWER } }}
             exit={{ opacity: 0, transition: { duration: 0.22, ease: DRAWER } }}
           />
-          <motion.div
+          <m.div
             ref={panel}
             role="dialog"
             aria-modal="true"
@@ -80,7 +80,7 @@ export function Sheet({ open, onClose, label, header, children }: Props) {
               </button>
             </div>
             <div className="sheet-body">{children}</div>
-          </motion.div>
+          </m.div>
         </div>
       )}
     </AnimatePresence>,

@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import { TriangleExclamationPoint } from 'lucide-react'
 import type { DataMode, DataSource, Host, Problem, RangeKey, Severity } from '../data/types'
 import { useDashboard } from '../hooks/useDashboard'
@@ -100,7 +100,7 @@ export function Shell({ mode, source, themePref, onThemeChange, onModeChange, on
         )}
 
         <AnimatePresence mode="wait" initial={false}>
-          <motion.div
+          <m.div
             key={view}
             initial={{ opacity: 0, y: reduce ? 0 : 8 }}
             animate={{ opacity: 1, y: 0, transition: { duration: 0.22, ease: EASE_OUT } }}
@@ -133,7 +133,7 @@ export function Shell({ mode, source, themePref, onThemeChange, onModeChange, on
               />
             )}
             {view === 'hosts' && <HostsView snapshot={snapshot} onOpenHost={openHost} />}
-          </motion.div>
+          </m.div>
         </AnimatePresence>
       </main>
 

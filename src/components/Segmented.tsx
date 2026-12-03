@@ -45,7 +45,12 @@ export function Segmented<T extends string>({ options, value, onChange, label, s
         >
           {o.icon}
           <span>{o.label}</span>
-          {o.badge !== undefined && o.badge > 0 && <span className="segmented-badge num">{o.badge}</span>}
+          {o.badge !== undefined && o.badge > 0 && (
+            // Keyed by value: a changed count re-mounts and pops in.
+            <span key={o.badge} className="segmented-badge num">
+              {o.badge}
+            </span>
+          )}
         </button>
       ))}
     </div>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import './App.css'
 import { DEFAULT_MODE, STORAGE_KEYS } from './config'
 import { getSource } from './data/source'
@@ -59,7 +59,7 @@ export default function App() {
   return (
     <AnimatePresence mode="wait" initial={false}>
       {showShell ? (
-        <motion.div key={`shell-${mode}`} className="screen" {...fade}>
+        <m.div key={`shell-${mode}`} className="screen" {...fade}>
           <Shell
             mode={mode}
             source={getSource(mode)}
@@ -68,11 +68,11 @@ export default function App() {
             onModeChange={switchModeFromShell}
             onSignOut={signOut}
           />
-        </motion.div>
+        </m.div>
       ) : (
-        <motion.div key="login" className="screen" {...fade}>
+        <m.div key="login" className="screen" {...fade}>
           <Login mode={mode} onModeChange={setMode} onSignedIn={() => markSignedIn(mode, true)} />
-        </motion.div>
+        </m.div>
       )}
     </AnimatePresence>
   )

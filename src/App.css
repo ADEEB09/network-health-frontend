@@ -213,6 +213,14 @@
   font-weight: 700;
   line-height: 18px;
   text-align: center;
+  transition: transform var(--dur-base) var(--ease-out), opacity var(--dur-base) var(--ease-out);
+}
+
+@starting-style {
+  .segmented-badge {
+    opacity: 0;
+    transform: scale(0.6);
+  }
 }
 
 :root[data-theme='dark'] .segmented-badge {
@@ -335,6 +343,8 @@
   gap: 12px;
   padding: 8px 10px 8px 16px;
   border-radius: var(--radius-lg);
+  /* Floating chrome over moving content is a heavier material (apple-design: material weight). */
+  background: var(--glass-bg-strong);
 }
 
 .topbar-brand {
@@ -361,6 +371,7 @@
 
 .updated {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   gap: 8px;
   height: 32px;
@@ -1541,7 +1552,7 @@
   }
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1180px) {
   .topbar {
     grid-template-columns: 1fr auto;
     row-gap: 8px;
@@ -1554,6 +1565,9 @@
   .topbar-nav .segmented {
     width: 100%;
   }
+}
+
+@media (max-width: 960px) {
   .charts {
     grid-template-columns: minmax(0, 1fr);
   }
