@@ -26,3 +26,6 @@ dist-ssr
 # Local secrets
 .env
 backend/.env
+
+# Local Zabbix lab started from the project root (dev only, has lab passwords). Not for deployment.
+/compose.yaml
