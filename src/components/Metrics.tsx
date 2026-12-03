@@ -1,5 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react'
-import { Activity, ArrowDownUp, Cpu, Gauge } from 'lucide-react'
+import type { CSSProperties } from 'react'
 import type { DataSource, MetricSet, RangeKey } from '../data/types'
 import { CHART_POINTS, RANGE_MS } from '../data/types'
 import { useMetrics } from '../hooks/useMetrics'
@@ -15,7 +14,6 @@ export type PanelKey = 'latency' | 'loss' | 'traffic' | 'cpu'
 
 interface PanelDef {
   title: string
-  icon: ReactNode
   series: { metric: keyof MetricSet; label: string; color: string }[]
   format: (v: number) => string
   axis: (v: number) => string
@@ -26,21 +24,18 @@ const trim = (v: number) => String(Number(v.toFixed(v < 10 ? 1 : 0)))
 const PANELS: Record<PanelKey, PanelDef> = {
   latency: {
     title: 'Latency',
-    icon: <Gauge size={16} aria-hidden="true" />,
     series: [{ metric: 'latency', label: 'Round trip', color: 'var(--chart-1)' }],
     format: (v) => formatMetric('latency', v),
     axis: (v) => `${trim(v)} ms`,
   },
   loss: {
     title: 'Packet loss',
-    icon: <Activity size={16} aria-hidden="true" />,
     series: [{ metric: 'loss', label: 'Loss', color: 'var(--chart-4)' }],
     format: (v) => formatMetric('loss', v),
     axis: (v) => `${trim(v)}%`,
   },
   traffic: {
     title: 'Traffic',
-    icon: <ArrowDownUp size={16} aria-hidden="true" />,
     series: [
       { metric: 'trafficIn', label: 'In', color: 'var(--chart-1)' },
       { metric: 'trafficOut', label: 'Out', color: 'var(--chart-2)' },
@@ -50,7 +45,6 @@ const PANELS: Record<PanelKey, PanelDef> = {
   },
   cpu: {
     title: 'CPU',
-    icon: <Cpu size={16} aria-hidden="true" />,
     series: [{ metric: 'cpu', label: 'Utilisation', color: 'var(--chart-3)' }],
     format: (v) => formatMetric('cpu', v),
     axis: (v) => `${trim(v)}%`,
@@ -94,15 +88,14 @@ export function MetricPanel({ panel, data, dataKey, fetchedAt, range, height = 1
       <div className="metric-head">
         <div>
           <h3 className="card-title">
-            {def.icon}
             {def.title}
-            {scope && <span className="subtle" style={{ fontWeight: 500 }}>{scope}</span>}
+            {scope && <span className="subtle" style={{ fontWeight: 400 }}>{scope}</span>}
           </h3>
           <div className="metric-value num">
             {data === null ? (
               <Skeleton w={110} h={28} />
             ) : latest[0] === undefined ? (
-              <span className="subtle" style={{ fontSize: "1rem", fontWeight: 600 }}>
+              <span className="subtle" style={{ fontSize: '1rem', fontWeight: 400 }}>
                 {hasAny ? "No recent data" : "No data"}
               </span>
             ) : (
@@ -181,12 +174,9 @@ export function NetworkPerformance({
   return (
     <section className="section" aria-labelledby="perf-title">
       <div className="section-head">
-        <div>
-          <p className="eyebrow">Live</p>
-          <h2 className="section-title" id="perf-title">
-            Network performance
-          </h2>
-        </div>
+        <h2 className="section-title" id="perf-title">
+          Network performance
+        </h2>
         <Segmented size="sm" label="Time range" value={range} onChange={onRangeChange} options={RANGE_OPTIONS} />
       </div>
       <div className="charts stagger">
@@ -198,6 +188,7 @@ export function NetworkPerformance({
             dataKey={dataKey}
             fetchedAt={fetchedAt}
             range={range}
+            height={n === 0 ? 280 : 140}
             scope={k === 'traffic' ? trafficScope : scope}
             style={stagger(n + 4)}
           />

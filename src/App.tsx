@@ -65,10 +65,12 @@ export default function App() {
   }
 
   const showShell = signedIn[mode]
+  // Login <-> dashboard: a short fade with a hint of scale. No blur (heavy on weak GPUs).
+  const ease = [0.22, 1, 0.36, 1] as const
   const fade = {
-    initial: { opacity: 0, scale: reduce ? 1 : 0.985, filter: reduce ? 'none' : 'blur(6px)' },
-    animate: { opacity: 1, scale: 1, filter: 'blur(0px)', transition: { duration: 0.36, ease: [0.23, 1, 0.32, 1] as const } },
-    exit: { opacity: 0, scale: reduce ? 1 : 0.985, filter: reduce ? 'none' : 'blur(6px)', transition: { duration: 0.2, ease: [0.23, 1, 0.32, 1] as const } },
+    initial: { opacity: 0, scale: reduce ? 1 : 0.99 },
+    animate: { opacity: 1, scale: 1, transition: { duration: 0.32, ease } },
+    exit: { opacity: 0, scale: reduce ? 1 : 0.99, transition: { duration: 0.18, ease } },
   }
 
   return (

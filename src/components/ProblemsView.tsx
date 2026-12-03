@@ -139,7 +139,7 @@ export function ProblemsView({ snapshot, newProblemIds, severityFilter, onSeveri
           <div className="empty">
             <CircleCheck size={28} aria-hidden="true" />
             <p className="muted">
-              {filtered ? 'No problems match these filters.' : 'No active problems. Everything is running smoothly.'}
+              {filtered ? 'No problems match these filters' : 'No active problems'}
             </p>
             {filtered && (
               <button
@@ -176,7 +176,7 @@ export function ProblemsView({ snapshot, newProblemIds, severityFilter, onSeveri
                 {p.hostName}
                 {p.acknowledged && (
                   <span className="ack">
-                    <Check size={13} aria-hidden="true" /> Ack
+                    <Check size={14} aria-hidden="true" /> Ack
                   </span>
                 )}
               </span>

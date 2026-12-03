@@ -27,7 +27,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
           <div className="login-brand">
             <BrandMark size={52} />
             <h1>{APP_NAME}</h1>
-            <p>Something went wrong while showing this page.</p>
+            <p>Something went wrong while showing this page</p>
           </div>
           <button type="button" className="btn btn-primary btn-block" onClick={() => location.reload()}>
             Reload

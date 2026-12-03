@@ -62,8 +62,8 @@ export function Login({ mode, notice, onModeChange, onSignedIn }: Props) {
               onModeChange(m)
             }}
             options={[
-              { value: 'demo', label: 'Demo', icon: <FlaskConical size={15} aria-hidden="true" /> },
-              { value: 'live', label: 'Live', icon: <Radio size={15} aria-hidden="true" /> },
+              { value: 'demo', label: 'Demo', icon: <FlaskConical size={16} aria-hidden="true" /> },
+              { value: 'live', label: 'Live', icon: <Radio size={16} aria-hidden="true" /> },
             ]}
           />
         )}
@@ -71,7 +71,7 @@ export function Login({ mode, notice, onModeChange, onSignedIn }: Props) {
         <p className="login-hint">
           {demo
             ? 'Explore with realistic sample data. No account or server needed.'
-            : 'Sign in with your monitoring server account.'}
+            : 'Sign in with your monitoring server account'}
         </p>
 
         <fieldset className="login-fields" disabled={demo || busy}>

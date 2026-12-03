@@ -17,7 +17,7 @@ interface RuntimeConfig {
 const runtime: RuntimeConfig = (globalThis as { __NH_CONFIG__?: RuntimeConfig }).__NH_CONFIG__ ?? {}
 
 export const APP_NAME = runtime.appName?.trim() || 'Network Health'
-export const APP_TAGLINE = 'Your infrastructure, at a glance.'
+export const APP_TAGLINE = 'Host status, open problems and network performance'
 
 /** Whether the Demo data source is offered at all. */
 export const DEMO_ENABLED = runtime.enableDemo ?? true

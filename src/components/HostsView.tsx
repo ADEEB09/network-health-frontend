@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react'
-import type { CSSProperties } from 'react'
 import { Search, ServerOff } from 'lucide-react'
 import type { Host, HostKind, HostStatus, Snapshot } from '../data/types'
 import { stagger } from '../lib/stagger'
-import { cpuColor, KIND_LABEL } from '../lib/hostKind'
+import { KIND_LABEL } from '../lib/hostKind'
 import { HostIcon, HostStatusLabel, Skeleton } from './bits'
 import { Segmented } from './Segmented'
 
@@ -109,7 +108,7 @@ export function HostsView({ snapshot, onOpenHost }: Props) {
       {snapshot && visible.length === 0 && (
         <div className="empty glass card">
           <ServerOff size={28} aria-hidden="true" style={{ color: 'var(--text-3)' }} />
-          <p className="muted">No hosts match these filters.</p>
+          <p className="muted">No hosts match these filters</p>
         </div>
       )}
 
@@ -146,23 +145,12 @@ export function HostsView({ snapshot, onOpenHost }: Props) {
                 <div className="host-stat">
                   <span>CPU</span>
                   <strong className="num">{h.cpu === null ? '—' : `${Math.round(h.cpu)}%`}</strong>
-                  <span className="mini-bar" aria-hidden="true">
-                    <i
-                      style={
-                        {
-                          transform: `scaleX(${(h.cpu ?? 0) / 100})`,
-                          '--bar-color': cpuColor(h.cpu ?? 0),
-                        } as CSSProperties
-                      }
-                    />
-                  </span>
+                </div>
+                <div className="host-stat">
+                  <span>Problems</span>
+                  <strong className={`num ${problems > 0 ? 'is-bad' : ''}`}>{problems}</strong>
                 </div>
               </div>
-              {problems > 0 && (
-                <span className="host-badge num" aria-hidden="true">
-                  {problems}
-                </span>
-              )}
             </button>
           )
         })}

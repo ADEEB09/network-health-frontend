@@ -48,14 +48,14 @@ export function TopBar(p: Props) {
           value={p.view}
           onChange={p.onViewChange}
           options={[
-            { value: 'overview', label: 'Overview', icon: <LayoutDashboard size={15} aria-hidden="true" /> },
+            { value: 'overview', label: 'Overview', icon: <LayoutDashboard size={16} aria-hidden="true" /> },
             {
               value: 'problems',
               label: 'Problems',
-              icon: <TriangleExclamationPoint size={15} aria-hidden="true" />,
+              icon: <TriangleExclamationPoint size={16} aria-hidden="true" />,
               badge: p.problemCount,
             },
-            { value: 'hosts', label: 'Hosts', icon: <Server size={15} aria-hidden="true" /> },
+            { value: 'hosts', label: 'Hosts', icon: <Server size={16} aria-hidden="true" /> },
           ]}
         />
       </nav>
@@ -81,8 +81,8 @@ export function TopBar(p: Props) {
             value={p.mode}
             onChange={p.onModeChange}
             options={[
-              { value: 'demo', label: 'Demo', icon: <FlaskConical size={13} aria-hidden="true" /> },
-              { value: 'live', label: 'Live', icon: <Radio size={13} aria-hidden="true" /> },
+              { value: 'demo', label: 'Demo', icon: <FlaskConical size={14} aria-hidden="true" /> },
+              { value: 'live', label: 'Live', icon: <Radio size={14} aria-hidden="true" /> },
             ]}
           />
         )}

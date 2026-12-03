@@ -1,13 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
-import {
-  ChevronRight,
-  CircleCheck,
-  CircleX,
-  Gauge,
-  OctagonExclamationPoint,
-  ShieldCheck,
-  TriangleExclamationPoint,
-} from 'lucide-react'
+import { ChevronRight, CircleCheck, OctagonExclamationPoint, ShieldCheck, TriangleExclamationPoint } from 'lucide-react'
 import type { Problem, Severity, Snapshot } from '../data/types'
 import { useNow } from '../hooks/useNow'
 import { formatDuration } from '../lib/format'
@@ -31,9 +23,9 @@ interface Props {
 const i = stagger
 
 const SUBTITLE = {
-  healthy: 'Every monitored device is responding normally.',
-  degraded: 'Most of the network is healthy. A few devices need a look.',
-  critical: 'Critical issues are affecting the network right now.',
+  healthy: 'Every monitored device is responding normally',
+  degraded: 'Most of the network is healthy, a few devices need a look',
+  critical: 'Critical issues are affecting the network right now',
 }
 
 export function Overview(p: Props) {
@@ -46,24 +38,19 @@ export function Overview(p: Props) {
         <div className="tiles" style={i(1)}>
           <Tile
             label="Hosts online"
-            icon={<CircleCheck size={16} />}
-            color="var(--ok)"
             value={<CountUp id="tile-up" value={s.up} />}
-            suffix={`/ ${s.total}`}
+            suffix={`of ${s.total}`}
             onClick={p.onShowHosts}
           />
-          <Tile label="Offline" icon={<CircleX size={16} />} color="var(--bad)" value={<CountUp id="tile-down" value={s.down} />} onClick={p.onShowHosts} />
           <Tile
-            label="Active problems"
-            icon={<TriangleExclamationPoint size={16} />}
-            color="var(--warn)"
-            value={<CountUp id="tile-problems" value={s.problems} />}
-            onClick={p.onShowProblems}
+            label="Offline"
+            tone={s.down > 0 ? 'bad' : undefined}
+            value={<CountUp id="tile-down" value={s.down} />}
+            onClick={p.onShowHosts}
           />
+          <Tile label="Active problems" value={<CountUp id="tile-problems" value={s.problems} />} onClick={p.onShowProblems} />
           <Tile
-            label="Avg. latency"
-            icon={<Gauge size={16} />}
-            color="var(--accent)"
+            label="Average latency"
             value={s.avgLatencyMs === null ? '—' : <CountUp id="tile-latency" value={s.avgLatencyMs} decimals={1} />}
             suffix={s.avgLatencyMs === null ? undefined : 'ms'}
           />
@@ -74,7 +61,6 @@ export function Overview(p: Props) {
         <section className="card glass" style={i(2)} aria-labelledby="sev-title">
           <div className="card-head">
             <h2 className="card-title" id="sev-title">
-              <OctagonExclamationPoint size={16} aria-hidden="true" />
               Problems by severity
             </h2>
           </div>
@@ -84,11 +70,10 @@ export function Overview(p: Props) {
         <section className="card glass" style={i(3)} aria-labelledby="recent-title">
           <div className="card-head">
             <h2 className="card-title" id="recent-title">
-              <TriangleExclamationPoint size={16} aria-hidden="true" />
               Needs attention
             </h2>
             <button type="button" className="link-btn" onClick={p.onShowProblems}>
-              View all <ChevronRight size={15} aria-hidden="true" />
+              View all <ChevronRight size={16} aria-hidden="true" />
             </button>
           </div>
           <RecentProblems problems={p.snapshot.problems} newIds={p.newProblemIds} onOpen={p.onOpenProblem} />
@@ -109,7 +94,7 @@ function HealthHero({ s, style }: { s: HealthSummary; style?: CSSProperties }) {
     <section className="hero glass-strong" data-status={s.status} style={style} aria-labelledby="hero-title">
       <div className="hero-main">
         <span className="status-pill">
-          <Icon size={15} aria-hidden="true" />
+          <Icon size={16} aria-hidden="true" />
           {STATUS_LABEL[s.status]}
         </span>
         <h1 className="display" id="hero-title">
@@ -147,6 +132,15 @@ function HealthHero({ s, style }: { s: HealthSummary; style?: CSSProperties }) {
       <div className="ring" role="img" aria-label={`Health score ${s.score} out of 100`}>
         <svg viewBox="0 0 168 168" width="100%" height="100%" aria-hidden="true">
           <circle className="ring-track" cx="84" cy="84" r={r} fill="none" strokeWidth="12" />
+          {/* Dial ticks every 10 points, inside the track: the ring reads as an instrument. */}
+          <g className="ring-ticks" strokeWidth="1.5" strokeLinecap="round">
+            {Array.from({ length: 10 }, (_, k) => {
+              const a = (k / 10) * 2 * Math.PI
+              return (
+                <line key={k} x1={84 + 62 * Math.cos(a)} y1={84 + 62 * Math.sin(a)} x2={84 + 58 * Math.cos(a)} y2={84 + 58 * Math.sin(a)} />
+              )
+            })}
+          </g>
           <circle
             className="ring-value"
             cx="84"
@@ -171,35 +165,22 @@ function HealthHero({ s, style }: { s: HealthSummary; style?: CSSProperties }) {
   )
 }
 
-function Tile(props: {
-  label: string
-  icon: ReactNode
-  color: string
-  value: ReactNode
-  suffix?: string
-  onClick?: () => void
-}) {
+function Tile(props: { label: string; value: ReactNode; suffix?: string; tone?: 'bad'; onClick?: () => void }) {
   const body = (
     <>
-      <span className="tile-label">
-        <span className="tile-icon" aria-hidden="true">
-          {props.icon}
-        </span>
-        {props.label}
-      </span>
+      <span className="tile-label">{props.label}</span>
       <span className="tile-value">
         {props.value}
         {props.suffix && <small>{props.suffix}</small>}
       </span>
     </>
   )
-  const style = { '--tile-color': props.color } as CSSProperties
   return props.onClick ? (
-    <button type="button" className="tile tile-btn glass" style={style} onClick={props.onClick}>
+    <button type="button" className="tile tile-btn glass" data-tone={props.tone} onClick={props.onClick}>
       {body}
     </button>
   ) : (
-    <div className="tile glass" style={style}>
+    <div className="tile glass" data-tone={props.tone}>
       {body}
     </div>
   )
@@ -249,7 +230,7 @@ function RecentProblems({
     return (
       <div className="empty">
         <CircleCheck size={28} aria-hidden="true" />
-        <p className="muted">No active problems. Everything is running smoothly.</p>
+        <p className="muted">No active problems</p>
       </div>
     )
   }
@@ -259,7 +240,7 @@ function RecentProblems({
         <button key={pr.id} type="button" className="mini-item" onClick={() => onOpen(pr)}>
           <SeverityBadge severity={pr.severity} isNew={newIds.has(pr.id)} />
           <span>
-            <strong style={{ fontWeight: 600 }}>{pr.title}</strong>
+            <strong style={{ fontWeight: 500 }}>{pr.title}</strong>
             <span className="subtle"> · {pr.hostName}</span>
           </span>
           <span className="subtle num">{formatDuration(now - pr.since)}</span>
@@ -275,7 +256,7 @@ function OverviewSkeleton() {
       <div className="overview-grid">
         <div className="hero glass-strong">
           <div className="hero-main">
-            <Skeleton w={110} h={30} r={15} />
+            <Skeleton w={104} h={28} r={6} />
             <Skeleton w="80%" h={40} />
             <Skeleton w="60%" h={18} />
             <Skeleton w={260} h={44} />
@@ -285,7 +266,7 @@ function OverviewSkeleton() {
         <div className="tiles">
           {[0, 1, 2, 3].map((n) => (
             <div key={n} className="tile glass">
-              <Skeleton w="60%" h={28} />
+              <Skeleton w="50%" h={16} />
               <Skeleton w="40%" h={32} />
             </div>
           ))}

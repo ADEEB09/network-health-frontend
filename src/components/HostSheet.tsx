@@ -97,7 +97,7 @@ function HostSheetBody({
         </div>
         {problems.length === 0 ? (
           <p className="muted" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <CircleCheck size={16} aria-hidden="true" style={{ color: 'var(--ok)' }} /> No active problems on this host.
+            <CircleCheck size={16} aria-hidden="true" style={{ color: 'var(--ok)' }} /> No active problems on this host
           </p>
         ) : (
           <div className="mini-list">

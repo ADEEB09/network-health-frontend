@@ -3,16 +3,23 @@
   "consoleErrors": [],
   "layoutShift": {
     "load-light": {
-      "total": 0.0001,
+      "total": 0.0002,
       "entries": [
         {
-          "value": 0.00002060546875,
+          "value": 0.0001246074995713306,
+          "sources": [
+            "#text",
+            "#text"
+          ]
+        },
+        {
+          "value": 0.000021142578125,
           "sources": [
             "STRONG"
           ]
         },
         {
-          "value": 0.00003945464041334448,
+          "value": 0.000039267566403570816,
           "sources": [
             "#text"
           ]
@@ -24,16 +31,23 @@
       "entries": []
     },
     "load-dark": {
-      "total": 0.0001,
+      "total": 0.0002,
       "entries": [
         {
-          "value": 0.00002060546875,
+          "value": 0.0001246074995713306,
+          "sources": [
+            "#text",
+            "#text"
+          ]
+        },
+        {
+          "value": 0.000021142578125,
           "sources": [
             "STRONG"
           ]
         },
         {
-          "value": 0.00003945464041334448,
+          "value": 0.000039267566403570816,
           "sources": [
             "#text"
           ]
@@ -45,16 +59,23 @@
       "entries": []
     },
     "load-tablet-landscape": {
-      "total": 0.0001,
+      "total": 0.0004,
       "entries": [
         {
-          "value": 0.00004775170236825943,
+          "value": 0.0002887689818938573,
+          "sources": [
+            "#text",
+            "#text"
+          ]
+        },
+        {
+          "value": 0.00004899641498923302,
           "sources": [
             "STRONG"
           ]
         },
         {
-          "value": 0.00009282569711407027,
+          "value": 0.00009147128245482843,
           "sources": [
             "#text"
           ]
@@ -62,16 +83,23 @@
       ]
     },
     "load-tablet-portrait": {
-      "total": 0.0001,
+      "total": 0.0004,
       "entries": [
         {
-          "value": 0.00003368000329313836,
+          "value": 0.0002036731630243622,
+          "sources": [
+            "#text",
+            "#text"
+          ]
+        },
+        {
+          "value": 0.00003455791807092159,
           "sources": [
             "STRONG"
           ]
         },
         {
-          "value": 0.00011522962633389621,
+          "value": 0.0001143996635043196,
           "sources": [
             "#text"
           ]
