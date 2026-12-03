@@ -1,171 +1,79 @@
-import { useEffect, useState } from 'react'
-import type { FormEvent } from 'react'
+import { useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import './App.css'
-import {
-  AVAILABILITY,
-  PRIORITY_COLORS,
-  PRIORITY_NAMES,
-  getHosts,
-  getProblems,
-  login,
-  logout,
-} from './zabbix'
-import type { HostRow, Problem } from './zabbix'
+import { DEFAULT_MODE, STORAGE_KEYS } from './config'
+import { getSource } from './data/source'
+import type { DataMode } from './data/types'
+import { useTheme } from './hooks/useTheme'
+import { Login } from './components/Login'
+import { Shell } from './components/Shell'
 
-function LoginForm({ onLoggedIn }: { onLoggedIn: () => void }) {
-  const [username, setUsername] = useState('Admin')
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
+const DEMO_SESSION = 'nh.demo-session'
 
-  async function submit(e: FormEvent) {
-    e.preventDefault()
-    try {
-      await login(username, password)
-      onLoggedIn()
-    } catch (err) {
-      setError(String(err))
-    }
-  }
-
-  return (
-    <form onSubmit={submit} className="login">
-      <h2>Zabbix login</h2>
-      <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Username" />
-      <input
-        type="password"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        placeholder="Password"
-      />
-      <button type="submit">Sign in</button>
-      {error && <p className="error">{error}</p>}
-    </form>
-  )
-}
-
-function Dashboard({ onLogout }: { onLogout: () => void }) {
-  const [hosts, setHosts] = useState<HostRow[]>([])
-  const [problems, setProblems] = useState<Problem[]>([])
-  const [error, setError] = useState<string | null>(null)
-  const [updated, setUpdated] = useState<Date | null>(null)
-
-  async function refresh() {
-    try {
-      const [h, p] = await Promise.all([getHosts(), getProblems()])
-      setHosts(h)
-      setProblems(p)
-      setUpdated(new Date())
-      setError(null)
-    } catch (err) {
-      setError(String(err))
-    }
-  }
-
-  useEffect(() => {
-    refresh()
-    const timer = setInterval(refresh, 30000)
-    return () => clearInterval(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  const unavailable = hosts.filter((h) => h.available === '2').length
-
-  return (
-    <div>
-      <header>
-        <h1>Network health</h1>
-        <div>
-          <button onClick={refresh}>Refresh</button>
-          <button
-            onClick={() => {
-              logout()
-              onLogout()
-            }}
-          >
-            Sign out
-          </button>
-        </div>
-      </header>
-
-      {error && <p className="error">{error}</p>}
-
-      <section className="cards">
-        <div className="card">
-          <span>Hosts</span>
-          <strong>{hosts.length}</strong>
-        </div>
-        <div className="card">
-          <span>Unavailable</span>
-          <strong className={unavailable > 0 ? 'down' : ''}>{unavailable}</strong>
-        </div>
-        <div className="card">
-          <span>Active problems</span>
-          <strong>{problems.length}</strong>
-        </div>
-      </section>
-
-      <h2>Active problems</h2>
-      {problems.length === 0 ? (
-        <p className="muted">No active problems.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Severity</th>
-              <th>Host</th>
-              <th>Problem</th>
-              <th>Since</th>
-            </tr>
-          </thead>
-          <tbody>
-            {problems.map((p) => (
-              <tr key={p.triggerid}>
-                <td>
-                  <span className="sev" style={{ background: PRIORITY_COLORS[Number(p.priority)] }}>
-                    {PRIORITY_NAMES[Number(p.priority)]}
-                  </span>
-                </td>
-                <td>{p.hosts.map((h) => h.host).join(', ')}</td>
-                <td>{p.description}</td>
-                <td>{new Date(Number(p.lastchange) * 1000).toLocaleString()}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-
-      <h2>Hosts</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Host</th>
-            <th>Status</th>
-            <th>Availability</th>
-          </tr>
-        </thead>
-        <tbody>
-          {hosts.map((h) => (
-            <tr key={h.hostid}>
-              <td>{h.host}</td>
-              <td>{h.status === '0' ? 'Enabled' : 'Disabled'}</td>
-              <td className={h.available === '2' ? 'down' : ''}>{AVAILABILITY[Number(h.available)]}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      {updated && (
-        <p className="muted">Updated {updated.toLocaleTimeString()} (refreshes every 30 seconds)</p>
-      )}
-    </div>
-  )
+function readMode(): DataMode {
+  const saved = localStorage.getItem(STORAGE_KEYS.mode)
+  return saved === 'live' || saved === 'demo' ? saved : DEFAULT_MODE
 }
 
 export default function App() {
-  const [loggedIn, setLoggedIn] = useState(false)
-  return loggedIn ? (
-    <Dashboard onLogout={() => setLoggedIn(false)} />
-  ) : (
-    <LoginForm onLoggedIn={() => setLoggedIn(true)} />
+  const theme = useTheme()
+  const reduce = useReducedMotion()
+  const [mode, setModeState] = useState<DataMode>(readMode)
+  const [signedIn, setSignedIn] = useState<Record<DataMode, boolean>>(() => ({
+    // Demo has no real session; remember it for the tab so a reload stays on the dashboard.
+    demo: sessionStorage.getItem(DEMO_SESSION) === '1',
+    live: false,
+  }))
+
+  function setMode(next: DataMode) {
+    setModeState(next)
+    localStorage.setItem(STORAGE_KEYS.mode, next)
+  }
+
+  function markSignedIn(m: DataMode, value: boolean) {
+    setSignedIn((s) => ({ ...s, [m]: value }))
+    if (m === 'demo') {
+      if (value) sessionStorage.setItem(DEMO_SESSION, '1')
+      else sessionStorage.removeItem(DEMO_SESSION)
+    }
+  }
+
+  // From inside the dashboard: Demo needs no sign-in; Live asks for one if there's no session yet.
+  function switchModeFromShell(next: DataMode) {
+    if (next === 'demo') markSignedIn('demo', true)
+    setMode(next)
+  }
+
+  function signOut() {
+    getSource(mode).logout()
+    markSignedIn(mode, false)
+  }
+
+  const showShell = signedIn[mode]
+  const fade = {
+    initial: { opacity: 0, scale: reduce ? 1 : 0.985, filter: reduce ? 'none' : 'blur(6px)' },
+    animate: { opacity: 1, scale: 1, filter: 'blur(0px)', transition: { duration: 0.36, ease: [0.23, 1, 0.32, 1] as const } },
+    exit: { opacity: 0, scale: reduce ? 1 : 0.985, filter: reduce ? 'none' : 'blur(6px)', transition: { duration: 0.2, ease: [0.23, 1, 0.32, 1] as const } },
+  }
+
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      {showShell ? (
+        <motion.div key={`shell-${mode}`} className="screen" {...fade}>
+          <Shell
+            mode={mode}
+            source={getSource(mode)}
+            themePref={theme.pref}
+            onThemeChange={theme.setPref}
+            onModeChange={switchModeFromShell}
+            onSignOut={signOut}
+          />
+        </motion.div>
+      ) : (
+        <motion.div key="login" className="screen" {...fade}>
+          <Login mode={mode} onModeChange={setMode} onSignedIn={() => markSignedIn(mode, true)} />
+        </motion.div>
+      )}
+    </AnimatePresence>
   )
 }

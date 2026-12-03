@@ -8,7 +8,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/zbx': {
-        target: 'http://localhost:8080',
+        target: 'http://localhost:8081',
         changeOrigin: true,
         rewrite: () => '/api_jsonrpc.php',
       },
