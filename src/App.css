@@ -551,7 +551,7 @@
   font-weight: 700;
 }
 
-.hero-count span {
+.hero-count > span {
   font-size: 0.8125rem;
   color: var(--text-2);
   display: inline-flex;
@@ -583,6 +583,13 @@
   transition: stroke-dashoffset 900ms var(--ease-out), stroke var(--dur-base) ease;
 }
 
+/* The ring draws in from empty when it first appears (rare: once per visit). */
+@starting-style {
+  .ring-value {
+    stroke-dashoffset: var(--ring-c);
+  }
+}
+
 .ring-label {
   display: grid;
   justify-items: center;
@@ -595,7 +602,7 @@
   font-weight: 700;
 }
 
-.ring-label span {
+.ring-label > span {
   margin-top: 6px;
   font-size: 0.75rem;
   color: var(--text-3);
@@ -619,6 +626,31 @@
   gap: 8px;
   align-content: space-between;
   min-height: 122px;
+}
+
+.tile-btn {
+  width: 100%;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  transition: transform var(--dur-press) var(--ease-out), box-shadow var(--dur-base) ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tile-btn:active {
+  transform: scale(0.98);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tile-btn:hover {
+    box-shadow: var(--glass-shadow-lg), inset 0 0 0 0.5px var(--glass-hairline);
+  }
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 16px;
 }
 
 .tile-label {
@@ -745,6 +777,7 @@
   }
 }
 
+.sev-0 { --c: var(--sev-0); --t: var(--sev-0-text); }
 .sev-1 { --c: var(--sev-1); --t: var(--sev-1-text); }
 .sev-2 { --c: var(--sev-2); --t: var(--sev-2-text); }
 .sev-3 { --c: var(--sev-3); --t: var(--sev-3-text); }
@@ -760,9 +793,9 @@
   background: var(--c, var(--sev-0));
 }
 
-/* High and Disaster carry a slow ping so they read as urgent. */
-.sev-4 .sev-dot::after,
-.sev-5 .sev-dot::after {
+/* High and Disaster badges carry a slow ping so they read as urgent. */
+.sev-badge.sev-4 .sev-dot::after,
+.sev-badge.sev-5 .sev-dot::after {
   content: '';
   position: absolute;
   inset: -3px;
@@ -1015,7 +1048,6 @@
 }
 
 .chip {
-  --c: var(--sev-0);
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -1035,8 +1067,8 @@
 }
 
 .chip[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--c) 16%, var(--glass-solid));
-  border-color: color-mix(in srgb, var(--c) 45%, transparent);
+  background: color-mix(in srgb, var(--c, var(--accent)) 16%, var(--glass-solid));
+  border-color: color-mix(in srgb, var(--c, var(--accent)) 45%, transparent);
   color: var(--text-1);
 }
 
@@ -1479,7 +1511,8 @@
 /* ---------- Responsive ---------- */
 
 @media (max-width: 1100px) {
-  .overview-grid {
+  .overview-grid,
+  .split {
     grid-template-columns: minmax(0, 1fr);
   }
   .tiles {
@@ -1560,8 +1593,8 @@
   .chart-plot {
     animation-name: fade;
   }
-  .sev-4 .sev-dot::after,
-  .sev-5 .sev-dot::after,
+  .sev-badge.sev-4 .sev-dot::after,
+  .sev-badge.sev-5 .sev-dot::after,
   .status-dot.down::after,
   .updated.is-refreshing .updated-dot::after,
   .sev-badge.is-new::before {
