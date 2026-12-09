@@ -46,6 +46,19 @@ It sets up auto-discovery per site, ping and SNMP monitoring, server auto-regist
 the groups the dashboard uses for location and device type. Step-by-step rollout (firewall
 ports, SNMP, remote-site proxies, agents): [docs/network-onboarding.md](docs/network-onboarding.md).
 
+### Monitor self-check
+
+If the monitoring server itself loses its network, every device stops answering its pings at
+once. To avoid a false "Unreachable" alert for each one, provisioning adds a host
+"Network Health monitor" that pings a few key devices every 30 seconds. When none of them
+answer, Zabbix raises one problem, "Monitor server cannot reach the network", and holds back
+the device "unreachable" alerts until it clears.
+
+By default it pings up to three of your `core`, `router`, `firewall` and `switch` devices.
+To choose them yourself, add `"monitor": { "checkIps": ["10.10.0.1", "10.10.0.2"] }`. Pick at
+least two different devices: if the only one fails, you get the monitor alert instead of
+that device's own alert.
+
 ### Email alerts
 
 Add an `alerts` section to `deploy/network.json` (see `deploy/network.example.json`) and run

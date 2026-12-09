@@ -92,6 +92,12 @@ function pickItem(items: ZbxItem[], metric: MetricKey): ZbxItem | undefined {
   return candidates[0]
 }
 
+/**
+ * Zabbix stores icmppingsec = 0 when the host did not answer, not a real 0 ms. Treat it as
+ * no data, so an outage reads as "no reply" instead of the best latency on the network.
+ */
+const isNoReply = (raw: string, metric: MetricKey) => metric === 'latency' && Number(raw) === 0
+
 function toNumber(raw: string, item: ZbxItem, metric: MetricKey): number {
   let v = Number(raw)
   if (metric === 'cpu' && item.key_.includes('idle')) v = 100 - v
@@ -129,7 +135,7 @@ async function fetchPoints(items: ZbxItem[], metric: MetricKey, from: number, to
   const out = new Map<string, Point[]>(items.map((i) => [i.itemid, []]))
   const add = (itemid: string, t: number, raw: string) => {
     const item = byId.get(itemid)
-    if (item) out.get(itemid)!.push({ t, v: toNumber(raw, item, metric) })
+    if (item && !isNoReply(raw, metric)) out.get(itemid)!.push({ t, v: toNumber(raw, item, metric) })
   }
 
   const split = useTrends ? to - TREND_SPLIT_MS : from
@@ -195,7 +201,7 @@ export function createLiveSource(): DataSource {
           group: locationOf(groups),
           status: statusOf(h, own.find(isReachItem)),
           enabled: h.status === '0',
-          latencyMs: lat && lat.lastvalue !== '' ? toNumber(lat.lastvalue, lat, 'latency') : null,
+          latencyMs: lat && lat.lastvalue !== '' && !isNoReply(lat.lastvalue, 'latency') ? toNumber(lat.lastvalue, lat, 'latency') : null,
           cpu: cpu && cpu.lastvalue !== '' ? toNumber(cpu.lastvalue, cpu, 'cpu') : null,
         }
       })

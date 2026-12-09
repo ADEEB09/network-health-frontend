@@ -4,6 +4,11 @@
   "snmpCommunity": "env:SNMP_COMMUNITY",
   "serverAutoregistration": true,
 
+  "monitor": {
+    "$comment": "Optional. Devices the monitoring server pings to check its own network (see README, Monitor self-check). Defaults to the core/router/firewall/switch devices below. Use two or more.",
+    "checkIps": ["10.10.0.1", "10.10.0.2"]
+  },
+
   "alerts": {
     "$comment": "Optional. Zabbix emails the recipients when a problem at minSeverity or above starts (information, warning, average, high, disaster), and again when it is resolved (recovery: false to turn off). Gmail: use an App Password, not the account password. Office 365: smtp.office365.com, port 587, starttls.",
     "smtp": {

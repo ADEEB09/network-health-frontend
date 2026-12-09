@@ -23,6 +23,10 @@
 //   - Optional ("alerts" in the config): email alerts. An SMTP media type, the recipients
 //     added as email media on a Zabbix user, and a trigger action that mails them when a
 //     problem at or above a severity starts, and again when it is resolved.
+//   - Monitor self-check: host "Network Health monitor" pings a few key devices every 30s.
+//     If none answer, the monitor itself has lost the network: it raises one problem, and
+//     every "unreachable" trigger of the templates in use depends on it, so you get one
+//     alert instead of a false "Unreachable" for every device.
 
 import { readFileSync } from 'node:fs'
 
@@ -83,6 +87,18 @@ for (const d of devices) {
   if (d.site && !sites.some((s) => s.name === d.site)) fail(`Device "${d.name}" uses unknown site "${d.site}".`)
   if (d.type && !TYPE_GROUP[d.type]) fail(`Device "${d.name}": type must be one of ${Object.keys(TYPE_GROUP).join(', ')}.`)
 }
+
+// Monitor self-check targets: "monitor": { "checkIps": [...] }, else the key network
+// devices (core, router, firewall, switch). Two or more on different devices is best.
+const MONITOR_HOST = 'Network Health monitor'
+const MONITOR_TYPES = ['core', 'router', 'firewall', 'switch']
+const monitorIps = [
+  ...new Set(
+    config.monitor?.checkIps ??
+      MONITOR_TYPES.flatMap((t) => devices.filter((d) => d.type === t).map((d) => d.ip)).slice(0, 3),
+  ),
+]
+if (config.monitor?.checkIps && !Array.isArray(config.monitor.checkIps)) fail('monitor.checkIps must be a list of IPs.')
 
 const alerts = config.alerts ?? null
 if (alerts) {
@@ -242,6 +258,88 @@ async function ensureIcmpTemplate() {
     ],
     `  add triggers to "${ICMP_TEMPLATE}"`,
   )
+}
+
+/**
+ * Triggers that fire when a device stops answering. They are what a monitor outage turns
+ * into a flood of false alerts, so they get the dependency on the self-check.
+ */
+const OUTAGE_TRIGGER = /unavailable by icmp ping|unreachable by icmp ping|zabbix agent is not available|no snmp data collection/i
+
+async function ensureMonitorSelfCheck() {
+  console.log('\nMonitor self-check')
+  if (!monitorIps.length) {
+    console.log('  skipped: no "monitor.checkIps" and no core/router/firewall/switch devices in the config.')
+    console.log('  Without it, if this server loses its network every device is reported unreachable.')
+    return
+  }
+  if (monitorIps.length === 1) console.log(`  note: only one check IP (${monitorIps[0]}). If that device fails, its alert is the monitor alert. Add a second in "monitor.checkIps".`)
+
+  const groupid = await hostGroup(TYPE_GROUP.server)
+  let [h] = await call('host.get', { output: ['hostid'], filter: { host: [MONITOR_HOST] } })
+  if (!h) {
+    const r = await change(
+      'host.create',
+      { host: MONITOR_HOST, description: 'Created by Network Health. Checks that the monitoring server itself can reach the network.', groups: [{ groupid }] },
+      `create host "${MONITOR_HOST}"`,
+    )
+    h = { hostid: r.hostids?.[0] ?? `new:${MONITOR_HOST}` }
+  } else {
+    console.log(`  host "${MONITOR_HOST}" exists`)
+  }
+
+  // Every 30s, so the monitor problem is up before the devices' 1-minute pings fire theirs.
+  const keys = monitorIps.map((ip) => `icmpping[${ip},3]`)
+  const have = h.hostid.startsWith('new:')
+    ? []
+    : (await call('item.get', { hostids: [h.hostid], output: ['key_'] })).map((i) => i.key_)
+  const missing = monitorIps.filter((_, n) => !have.includes(keys[n]))
+  if (missing.length) {
+    await change(
+      'item.create',
+      missing.map((ip) => ({ hostid: h.hostid, name: `Monitor can reach ${ip}`, key_: `icmpping[${ip},3]`, type: 3, value_type: 3, delay: '30s', history: '31d' })),
+      `  ping ${missing.join(', ')} from the monitor`,
+    )
+  }
+
+  const description = 'Monitor server cannot reach the network'
+  const expression = keys.map((k) => `max(/${MONITOR_HOST}/${k},#3)=0`).join(' and ')
+  const comments = `None of ${monitorIps.join(', ')} answer ping from the monitoring server. Either this server lost its network, or all of those devices are down. While this problem is open, device "unreachable" alerts are held back.`
+  const [tr] = h.hostid.startsWith('new:')
+    ? []
+    : await call('trigger.get', { hostids: [h.hostid], output: ['triggerid'], filter: { description: [description] } })
+  let masterId = tr?.triggerid
+  if (tr) {
+    await change('trigger.update', { triggerid: tr.triggerid, expression, comments, priority: 4 }, `  update trigger "${description}" (${monitorIps.join(', ')})`)
+  } else {
+    const r = await change('trigger.create', { description, expression, comments, priority: 4 }, `  add trigger "${description}" (${monitorIps.join(', ')})`)
+    masterId = r.triggerids?.[0]
+  }
+
+  // The templates this config uses, and their outage triggers. A trigger inherited from a
+  // parent template (e.g. "ICMP Ping") is changed on the parent, where it is defined.
+  const names = new Set([ICMP_TEMPLATE, ...sites.map((s) => s.snmpTemplate || 'Network Generic Device by SNMP')])
+  for (const d of devices) if (d.template) names.add(d.template)
+  if (config.serverAutoregistration || devices.some((d) => d.type === 'server')) {
+    names.add('Linux by Zabbix agent').add('Windows by Zabbix agent')
+  }
+  const templateids = (await call('template.get', { output: ['templateid'], filter: { host: [...names] } })).map((t) => t.templateid)
+  if (!templateids.length) return
+  const found = (
+    await call('trigger.get', { templateids, output: ['triggerid', 'description', 'templateid'], search: { description: ['ICMP ping', 'not available', 'SNMP data'] }, searchByAny: true })
+  ).filter((t) => OUTAGE_TRIGGER.test(t.description))
+  const ids = [...new Set(found.map((t) => (t.templateid !== '0' ? t.templateid : t.triggerid)))]
+  if (!ids.length) return
+  const triggers = await call('trigger.get', { triggerids: ids, output: ['triggerid', 'description'], selectDependencies: ['triggerid'], selectHosts: ['host'] })
+  for (const t of triggers) {
+    const deps = t.dependencies.map((d) => d.triggerid)
+    if (masterId && deps.includes(masterId)) continue
+    await change(
+      'trigger.update',
+      { triggerid: t.triggerid, dependencies: [...deps, masterId ?? 'new'].map((triggerid) => ({ triggerid })) },
+      `  "${t.hosts[0]?.host}: ${t.description}" waits for the monitor check`,
+    )
+  }
 }
 
 async function ensureSite(site) {
@@ -533,6 +631,8 @@ async function main() {
     console.log('\nKey devices')
     for (const d of devices) await ensureDevice(d)
   }
+
+  await ensureMonitorSelfCheck()
 
   if (alerts) await ensureEmailAlerts()
 
