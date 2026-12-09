@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import './App.css'
-import { DEFAULT_MODE, DEMO_ENABLED, STORAGE_KEYS } from './config'
+import { DEFAULT_MODE, DEMO_ENABLED, SERVER_AUTH, STORAGE_KEYS } from './config'
 import { getSource } from './data/source'
 import type { DataMode } from './data/types'
 import { useTheme } from './hooks/useTheme'
@@ -25,7 +25,8 @@ export default function App() {
     // Demo has no real session; remember it for the tab so a reload stays on the dashboard.
     demo: sessionStorage.getItem(DEMO_SESSION) === '1',
     // A Live session token survives reloads (sessionStorage, see zabbix.ts).
-    live: isLoggedIn(),
+    // With server auth there is nothing to sign in to.
+    live: SERVER_AUTH || isLoggedIn(),
   }))
   const [notice, setNotice] = useState<string | null>(null)
 
@@ -83,7 +84,7 @@ export default function App() {
             themePref={theme.pref}
             onThemeChange={theme.setPref}
             onModeChange={switchModeFromShell}
-            onSignOut={signOut}
+            onSignOut={SERVER_AUTH ? undefined : signOut}
           />
         </m.div>
       ) : (

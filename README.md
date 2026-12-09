@@ -46,7 +46,95 @@ It sets up auto-discovery per site, ping and SNMP monitoring, server auto-regist
 the groups the dashboard uses for location and device type. Step-by-step rollout (firewall
 ports, SNMP, remote-site proxies, agents): [docs/network-onboarding.md](docs/network-onboarding.md).
 
-## Production deployment
+### Email alerts
+
+Add an `alerts` section to `deploy/network.json` (see `deploy/network.example.json`) and run
+the provisioning again. Zabbix then emails the recipients when a device goes down (severity
+High and above by default) and again when it recovers. Zabbix sends the mail itself, so
+alerts go out even when nobody has the dashboard open.
+
+Keep the SMTP password out of the file: write `"password": "env:SMTP_PASSWORD"` and set that
+variable when you run the script. For Gmail, create an
+[App Password](https://myaccount.google.com/apppasswords) (needs 2-step verification) and use
+it, not the account password. To check the mail settings, open Zabbix > Alerts > Media types >
+"Network Health Email" > Test.
+
+## Office server: Zabbix + dashboard
+
+For a server that has no Zabbix yet. `deploy/office/` runs everything in one stack:
+
+| Part | Who reaches it |
+|---|---|
+| Dashboard, port 8090 | Everyone on the office network. **Read-only, no login.** |
+| Zabbix web UI / API | **Nobody on the network.** Bound to the server's `127.0.0.1:8081`, for the admin. |
+| Zabbix server, port 10051 | Zabbix agents on other servers (open it only if you use agents). |
+| PostgreSQL | Zabbix only (internal network, no route out). |
+
+The dashboard signs in to Zabbix itself with a read-only API token, so employees never see a
+login and can't change anything. Two layers enforce that: the token's Zabbix role allows only
+read API methods, and the dashboard's proxy (`deploy/nginx/zbx.js`) refuses every other call
+before it reaches Zabbix. The token stays on the server; browsers never receive it.
+
+### First install (Ubuntu)
+
+```sh
+# 1. Docker
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker $USER        # log out and back in
+
+# 2. The app
+git clone <repo-url> network-health && cd network-health/deploy/office
+cp .env.example .env
+#    set POSTGRES_PASSWORD (e.g. openssl rand -base64 24)
+
+# 3. Start Zabbix (first start creates the database, about a minute)
+docker compose up -d zabbix-web zabbix-agent
+```
+
+4. **Change the default Zabbix password.** From your laptop open a tunnel:
+   `ssh -L 8081:127.0.0.1:8081 <user>@<server>`, browse to http://localhost:8081, sign in
+   as `Admin` / `zabbix`, then *User settings > Profile > Change password*. Put the new
+   password in `.env` as `ZABBIX_ADMIN_PASSWORD` (used only by the admin scripts below).
+
+5. **Create the read-only account and token:**
+
+   ```sh
+   docker compose run --rm tools node scripts/zabbix-viewer.mjs
+   ```
+
+   Copy the printed `ZABBIX_API_TOKEN=...` line into `.env`. It is shown only once (run
+   again with `--rotate-token` to make a new one).
+
+6. **Start the dashboard:**
+
+   ```sh
+   docker compose up -d --build
+   ```
+
+   Employees open `http://<server>:8090`. Without a token the dashboard refuses to start
+   rather than show a login page.
+
+7. **Add the office network.** Describe it in `deploy/network.json` (see
+   [Monitoring the company network](#monitoring-the-company-network)), then:
+
+   ```sh
+   docker compose run --rm tools node scripts/zabbix-provision.mjs deploy/network.json --dry-run
+   docker compose run --rm tools node scripts/zabbix-provision.mjs deploy/network.json
+   ```
+
+   Provisioning also grants the dashboard read access to any host groups it creates.
+
+### Day to day
+
+- Update: `git pull && docker compose up -d --build` (from `deploy/office`).
+- Logs: `docker compose logs -f web` or `zabbix-server`.
+- Backup: the database lives in the `network-health-office_pgdata` volume, e.g.
+  `docker compose exec postgres pg_dump -U zabbix zabbix | gzip > zabbix-$(date +%F).sql.gz`.
+- Firewall: allow 8090 (dashboard) from the office LAN, 10051 only if agents report in.
+  Leave 8081 closed; it only listens on loopback anyway.
+- HTTPS: as below, put the dashboard behind the company reverse proxy if you have one.
+
+## Production deployment (existing Zabbix)
 
 Needs Docker with Compose on the server, and network access from that server to the Zabbix
 web frontend (the one that serves `api_jsonrpc.php`).
@@ -68,6 +156,7 @@ Open `http://<server>:8090` and sign in with a Zabbix account.
 | `APP_NAME`        | `Network Health` | Product name in the tab, login screen and top bar. |
 | `ENABLE_DEMO`     | `false`          | Show the sample-data Demo mode. |
 | `REFRESH_SECONDS` | `30`             | Auto-refresh interval (10–600). |
+| `ZABBIX_API_TOKEN`| (empty)          | Read-only token from `scripts/zabbix-viewer.mjs`. When set: no login screen, read calls only. |
 
 Changing a setting needs only `docker compose up -d` (no rebuild). Updating the app after a
 code change: `git pull && docker compose up -d --build`.
@@ -91,8 +180,9 @@ line in `deploy/nginx/security-headers.conf` and rebuild.
 ### What the container does for security
 
 - Runs nginx as a non-root user, with all Linux capabilities dropped.
-- Only `POST /zbx` reaches Zabbix. The browser never learns the Zabbix address, and cookies
-  are stripped in both directions.
+- Only `POST /zbx` reaches Zabbix, and only for the read methods the dashboard uses (plus
+  sign-in/out in login mode); single calls only, no credentials in the body. The browser
+  never learns the Zabbix address, and cookies are stripped in both directions.
 - Strict Content-Security-Policy (scripts only from this site), clickjacking protection,
   `nosniff`, no referrer, and server version hidden.
 - Per-client rate limit on API calls (20/s, bursts of 100).

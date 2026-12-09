@@ -8,23 +8,42 @@ server_tokens off;
 limit_req_zone $binary_remote_addr zone=nh_api:10m rate=20r/s;
 limit_req_status 429;
 
+# Method allow-list for the API (deploy/nginx/zbx.js).
+js_import zbx from /etc/nginx/njs/zbx.js;
+
 server {
     listen 8080;
     server_name _;
     root /usr/share/nginx/html;
     client_max_body_size 64k;
+    # Keep the whole request body in memory so the filter can read it.
+    client_body_buffer_size 64k;
 
     gzip on;
     gzip_comp_level 5;
     gzip_min_length 1024;
     gzip_types text/css application/javascript application/json image/svg+xml;
 
-    # The only way to the monitoring server: JSON-RPC over POST.
+    # The only way to the monitoring server: JSON-RPC over POST, allowed methods only.
     location = /zbx {
         limit_except POST { deny all; }
         limit_req zone=nh_api burst=100 nodelay;
 
+        # Written at start-up (30-zbx-auth.sh): sets $nh_server_auth to 1 or 0.
+        include /etc/nginx/snippets/zbx-mode.conf;
+        js_content zbx.filter;
+
+        add_header Cache-Control "no-store" always;
+        include /etc/nginx/snippets/security-headers.conf;
+    }
+
+    location = /_zbx_upstream {
+        internal;
         proxy_pass ${ZABBIX_API_URL};
+        proxy_method POST;
+        # Written at start-up: in server-auth mode, replaces the client's Authorization
+        # header with the read-only token; otherwise empty (the user's session passes through).
+        include /etc/nginx/snippets/zbx-auth.conf;
         proxy_http_version 1.1;
         proxy_ssl_server_name on;
         proxy_set_header X-Real-IP $remote_addr;

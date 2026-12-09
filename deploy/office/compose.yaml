@@ -1,0 +1,135 @@
+# Office server: Zabbix (hidden monitoring engine) + Network Health dashboard (read-only,
+# no login) in one stack. Step-by-step: README, "Office server: Zabbix + dashboard".
+#
+#   cd deploy/office && cp .env.example .env     # set POSTGRES_PASSWORD
+#   docker compose up -d zabbix-web               # Zabbix first
+#   docker compose run --rm tools node scripts/zabbix-viewer.mjs   # -> ZABBIX_API_TOKEN
+#   docker compose up -d --build                  # everything, dashboard included
+#
+# What is reachable from the office network:
+#   - NH_PORT (8090): the dashboard. Read-only, no login.
+#   - ZABBIX_TRAPPER_PORT (10051): Zabbix agents on other servers report here.
+# The Zabbix web UI listens on the server's loopback only (127.0.0.1:ZABBIX_ADMIN_PORT):
+# open it on the server, or from your laptop through an SSH tunnel.
+name: network-health-office
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: zabbix
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [db]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zabbix -d zabbix"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  zabbix-server:
+    image: zabbix/zabbix-server-pgsql:alpine-8.0-latest
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_SERVER_HOST: postgres
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: zabbix
+      ZBX_STARTPINGERS: ${ZBX_STARTPINGERS:-5}
+      ZBX_STARTDISCOVERERS: ${ZBX_STARTDISCOVERERS:-5}
+    ports:
+      - "${ZABBIX_TRAPPER_PORT:-10051}:10051"
+    # db: its database. lan: outbound ping/SNMP to office devices (through the host's NAT).
+    networks: [db, lan]
+    logging: *logging
+
+  zabbix-web:
+    image: zabbix/zabbix-web-nginx-pgsql:alpine-8.0-latest
+    restart: unless-stopped
+    depends_on: [zabbix-server]
+    environment:
+      ZBX_SERVER_HOST: zabbix-server
+      DB_SERVER_HOST: postgres
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: zabbix
+      PHP_TZ: ${TZ:-Asia/Kolkata}
+    # Loopback only: never reachable from the office network.
+    ports:
+      - "127.0.0.1:${ZABBIX_ADMIN_PORT:-8081}:8080"
+    networks: [db, lan, api]
+    logging: *logging
+
+  zabbix-agent:
+    image: zabbix/zabbix-agent2:alpine-8.0-latest
+    restart: unless-stopped
+    depends_on: [zabbix-server]
+    environment:
+      ZBX_HOSTNAME: Zabbix server
+      ZBX_SERVER_HOST: zabbix-server
+    networks: [lan]
+    logging: *logging
+
+  web:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: network-health:latest
+    restart: unless-stopped
+    depends_on: [zabbix-web]
+    environment:
+      ZABBIX_API_URL: http://zabbix-web:8080/api_jsonrpc.php
+      ZABBIX_API_TOKEN: ${ZABBIX_API_TOKEN:-}
+      # Refuse to start without the token, instead of showing a login page to everyone.
+      AUTH_MODE: server
+      APP_NAME: ${APP_NAME:-Network Health}
+      REFRESH_SECONDS: ${REFRESH_SECONDS:-30}
+    ports:
+      - "${NH_PORT:-8090}:8080"
+    # api: the only network it shares with Zabbix (the web/API container, nothing else).
+    networks: [api]
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+  # One-off admin commands with the project's scripts, without installing Node on the server:
+  #   docker compose run --rm tools node scripts/zabbix-viewer.mjs
+  #   docker compose run --rm tools node scripts/zabbix-provision.mjs deploy/network.json --dry-run
+  tools:
+    image: node:24-alpine
+    profiles: [tools]
+    working_dir: /app
+    volumes:
+      - ../..:/app:ro
+    environment:
+      ZABBIX_URL: http://zabbix-web:8080
+      ZABBIX_USER: ${ZABBIX_ADMIN_USER:-Admin}
+      ZABBIX_PASSWORD: ${ZABBIX_ADMIN_PASSWORD:-}
+      ZABBIX_TOKEN: ${ZABBIX_ADMIN_TOKEN:-}
+      SNMP_COMMUNITY: ${SNMP_COMMUNITY:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    networks: [api]
+
+networks:
+  # Database traffic only; no route out.
+  db:
+    internal: true
+  # Zabbix server/agent: needs to reach the office LAN.
+  lan: {}
+  # Dashboard <-> Zabbix API.
+  api: {}
+
+volumes:
+  pgdata:

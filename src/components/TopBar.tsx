@@ -21,7 +21,7 @@ interface Props {
   refreshing: boolean
   error: string | null
   onRefresh: () => void
-  onSignOut: () => void
+  onSignOut?: () => void
 }
 
 const NEXT_THEME: Record<ThemePref, ThemePref> = { system: 'light', light: 'dark', dark: 'system' }
@@ -97,9 +97,11 @@ export function TopBar(p: Props) {
           <ThemeIcon size={18} aria-hidden="true" />
         </button>
 
-        <button type="button" className="icon-btn" onClick={p.onSignOut} aria-label="Sign out" title="Sign out">
-          <LogOut size={18} aria-hidden="true" />
-        </button>
+        {p.onSignOut && (
+          <button type="button" className="icon-btn" onClick={p.onSignOut} aria-label="Sign out" title="Sign out">
+            <LogOut size={18} aria-hidden="true" />
+          </button>
+        )}
       </div>
     </header>
   )

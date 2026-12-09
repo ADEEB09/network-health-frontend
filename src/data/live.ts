@@ -1,5 +1,6 @@
 // Live data source: maps the monitoring server's API onto the shared DataSource contract.
 
+import { SERVER_AUTH } from '../config'
 import * as api from '../zabbix'
 import type { ZbxHost, ZbxItem } from '../zabbix'
 import type { DataSource, Host, HostKind, HostStatus, MetricKey, MetricSet, Point, Problem, Severity } from './types'
@@ -170,7 +171,7 @@ export function createLiveSource(): DataSource {
 
   return {
     mode: 'live',
-    requiresLogin: true,
+    requiresLogin: !SERVER_AUTH,
     login: api.login,
     logout: api.logout,
 

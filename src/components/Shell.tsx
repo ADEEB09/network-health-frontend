@@ -19,7 +19,8 @@ interface Props {
   themePref: ThemePref
   onThemeChange: (t: ThemePref) => void
   onModeChange: (m: DataMode) => void
-  onSignOut: () => void
+  /** Absent when there is no sign-in (server auth). */
+  onSignOut?: () => void
 }
 
 const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1]

@@ -20,6 +20,9 @@
 //   - Key devices listed in the config, created with the right interface and template.
 //   - Optional: agent auto-registration for Linux and Windows servers.
 //   - Global macro {$SNMP_COMMUNITY}, stored as a secret.
+//   - Optional ("alerts" in the config): email alerts. An SMTP media type, the recipients
+//     added as email media on a Zabbix user, and a trigger action that mails them when a
+//     problem at or above a severity starts, and again when it is resolved.
 
 import { readFileSync } from 'node:fs'
 
@@ -55,6 +58,13 @@ const OP_ADD_HOST = 2
 const OP_ADD_GROUP = 4
 const OP_LINK_TEMPLATE = 6
 const OP_UNLINK_TEMPLATE = 7
+const COND_TRIGGER_SEVERITY = 4
+const OP_SEND_MESSAGE = 0
+const OP_NOTIFY_ALL_INVOLVED = 11
+
+// Zabbix trigger severities, and SMTP connection security modes.
+const SEVERITY = { information: 1, warning: 2, average: 3, high: 4, disaster: 5 }
+const SMTP_SECURITY = { none: 0, starttls: 1, ssl: 2 }
 
 // ---------------------------------------------------------------------------------------
 // Config
@@ -74,6 +84,17 @@ for (const d of devices) {
   if (d.type && !TYPE_GROUP[d.type]) fail(`Device "${d.name}": type must be one of ${Object.keys(TYPE_GROUP).join(', ')}.`)
 }
 
+const alerts = config.alerts ?? null
+if (alerts) {
+  // Any SMTP field may be "env:NAME", so the address and password can stay out of the file.
+  const smtp = (alerts.smtp = Object.fromEntries(Object.entries(alerts.smtp ?? {}).map(([k, v]) => [k, resolveEnv(v)])))
+  if (!smtp.server || !smtp.from) fail('alerts.smtp needs "server" and "from" (set, or the env variable they name is set).')
+  if (smtp.security && !(smtp.security in SMTP_SECURITY)) fail(`alerts.smtp.security must be one of ${Object.keys(SMTP_SECURITY).join(', ')}.`)
+  if (!Array.isArray(alerts.recipients) || !alerts.recipients.length) fail('alerts needs "recipients", e.g. ["ops@company.com"].')
+  if (alerts.minSeverity && !(alerts.minSeverity in SEVERITY)) fail(`alerts.minSeverity must be one of ${Object.keys(SEVERITY).join(', ')}.`)
+  if (smtp.username && !smtp.password) fail('alerts.smtp.password is not set. Use "env:SMTP_PASSWORD" and set that variable.')
+}
+
 /**
  * Zabbix accepts single IPs, CIDR (10.0.0.0/24) and last-octet ranges (10.0.0.1-254).
  * Also accept the friendlier "10.0.0.1-10.0.0.254" and convert it.
@@ -89,6 +110,12 @@ function normalizeRange(r) {
 function resolveSecret(v) {
   if (typeof v === 'string' && v.startsWith('env:')) return process.env[v.slice(4)] || null
   return v || process.env.SNMP_COMMUNITY || null
+}
+
+/** A value, or "env:NAME" to read it from the environment (keeps secrets out of the file). */
+function resolveEnv(v) {
+  if (typeof v === 'string' && v.startsWith('env:')) return process.env[v.slice(4)] || null
+  return v || null
 }
 
 // ---------------------------------------------------------------------------------------
@@ -357,6 +384,127 @@ async function ensureDevice(d) {
   }
 }
 
+async function ensureEmailAlerts() {
+  console.log('\nEmail alerts')
+  const smtp = alerts.smtp
+  const password = smtp.password
+  const minSeverity = alerts.minSeverity || 'high'
+  const recovery = alerts.recovery !== false
+  const link = alerts.dashboardUrl ? `\n\nDashboard: ${alerts.dashboardUrl}` : ''
+
+  // 1. Media type: how Zabbix sends email (SMTP server, login, message text).
+  const mediaName = 'Network Health Email'
+  const media = {
+    name: mediaName,
+    type: 0,
+    status: 0,
+    smtp_server: smtp.server,
+    smtp_port: String(smtp.port ?? 587),
+    smtp_helo: smtp.from.split('@')[1] || 'localhost',
+    smtp_email: smtp.from,
+    smtp_security: SMTP_SECURITY[smtp.security || 'starttls'],
+    smtp_verify_peer: 0,
+    smtp_verify_host: 0,
+    smtp_authentication: smtp.username ? 1 : 0,
+    ...(smtp.username ? { username: smtp.username, passwd: password } : {}),
+    message_format: 0, // plain text
+    description: 'Created by Network Health. Sends problem and recovery emails.',
+    message_templates: [
+      {
+        eventsource: 0,
+        recovery: 0,
+        subject: 'DOWN: {HOST.NAME} - {EVENT.NAME}',
+        message:
+          'A problem started on {HOST.NAME}.\n\n' +
+          'Problem:  {EVENT.NAME}\nHost:     {HOST.NAME} ({HOST.IP})\nSeverity: {EVENT.SEVERITY}\n' +
+          'Started:  {EVENT.DATE} {EVENT.TIME}\nEvent ID: {EVENT.ID}' + link,
+      },
+      {
+        eventsource: 0,
+        recovery: 1,
+        subject: 'RESOLVED: {HOST.NAME} - {EVENT.NAME}',
+        message:
+          '{HOST.NAME} has recovered.\n\n' +
+          'Problem:  {EVENT.NAME}\nHost:     {HOST.NAME} ({HOST.IP})\nSeverity: {EVENT.SEVERITY}\n' +
+          'Started:  {EVENT.DATE} {EVENT.TIME}\nResolved: {EVENT.RECOVERY.DATE} {EVENT.RECOVERY.TIME}\n' +
+          'Downtime: {EVENT.DURATION}\nEvent ID: {EVENT.ID}' + link,
+      },
+    ],
+  }
+  const [mt] = await call('mediatype.get', { output: ['mediatypeid'], filter: { name: [mediaName] } })
+  let mediatypeid
+  const where = `${smtp.server}:${media.smtp_port}, from ${smtp.from}`
+  if (mt) {
+    mediatypeid = mt.mediatypeid
+    await change('mediatype.update', { mediatypeid, ...media }, `update media type "${mediaName}" (${where})`)
+  } else {
+    const r = await change('mediatype.create', media, `create media type "${mediaName}" (${where})`)
+    mediatypeid = r.mediatypeids?.[0] ?? 'new'
+  }
+
+  // 2. Recipients: Zabbix mails users, not addresses, so the addresses go on one user's
+  //    email media. That user must be able to see the hosts (a Super admin sees all).
+  const username = alerts.user || 'Admin'
+  const [user] = await call('user.get', { output: ['userid'], selectMedias: 'extend', filter: { username: [username] } })
+  if (!user) fail(`alerts.user "${username}" not found in Zabbix (Users > Users).`)
+  // user.update replaces the whole media list, so keep the user's other media as they are.
+  const others = user.medias
+    .filter((m) => m.mediatypeid !== mediatypeid)
+    .map(({ mediaid, mediatypeid, sendto, active, severity, period }) => ({ mediaid, mediatypeid, sendto, active, severity, period }))
+  const ours = user.medias.find((m) => m.mediatypeid === mediatypeid)
+  await change(
+    'user.update',
+    {
+      userid: user.userid,
+      medias: [
+        ...others,
+        // Every severity and all hours here: the action below decides what is sent.
+        { ...(ours ? { mediaid: ours.mediaid } : {}), mediatypeid, sendto: alerts.recipients, active: 0, severity: 63, period: '1-7,00:00-24:00' },
+      ],
+    },
+    `send to ${alerts.recipients.join(', ')} (email media on user "${username}")`,
+  )
+
+  // 3. Action: which problems send mail. Once when the problem starts, once when it ends.
+  await upsertAction({
+    name: `${PREFIX}email alerts`,
+    eventsource: 0,
+    status: 0,
+    esc_period: '1h',
+    filter: {
+      evaltype: 0,
+      conditions: [{ conditiontype: COND_TRIGGER_SEVERITY, operator: 5, value: String(SEVERITY[minSeverity]) }],
+    },
+    operations: [
+      {
+        operationtype: OP_SEND_MESSAGE,
+        esc_step_from: 1,
+        esc_step_to: 1,
+        opmessage: { default_msg: 1, mediatypeid },
+        opmessage_usr: [{ userid: user.userid }],
+      },
+    ],
+    recovery_operations: recovery ? [{ operationtype: OP_NOTIFY_ALL_INVOLVED, opmessage: { default_msg: 1 } }] : [],
+  })
+  console.log(`  emails for problems of severity "${minSeverity}" and above${recovery ? ', plus a recovery email' : ''}`)
+}
+
+/**
+ * The no-login dashboard's read-only group (scripts/zabbix-viewer.mjs) needs read on every
+ * host group, including the ones this run just created. Skipped if that group doesn't exist.
+ */
+async function syncViewerRights() {
+  const [group] = await call('usergroup.get', { output: ['usrgrpid'], filter: { name: 'Network Health viewers' } })
+  if (!group) return
+  const groups = await call('hostgroup.get', { output: ['groupid'] })
+  console.log('\nDashboard access')
+  await change(
+    'usergroup.update',
+    { usrgrpid: group.usrgrpid, hostgroup_rights: groups.map((g) => ({ id: g.groupid, permission: 2 })) },
+    `give the read-only dashboard read on all ${groups.length} host groups`,
+  )
+}
+
 // ---------------------------------------------------------------------------------------
 
 function fail(msg) {
@@ -385,6 +533,10 @@ async function main() {
     console.log('\nKey devices')
     for (const d of devices) await ensureDevice(d)
   }
+
+  if (alerts) await ensureEmailAlerts()
+
+  await syncViewerRights()
 
   console.log(`\nDone.${DRY ? ' Run again without --dry-run to apply.' : ' Discovery runs on each rule\'s schedule; new devices appear in the dashboard as they are found.'}`)
   if (!process.env.ZABBIX_TOKEN) await call('user.logout', []).catch(() => {})

@@ -4,6 +4,23 @@
   "snmpCommunity": "env:SNMP_COMMUNITY",
   "serverAutoregistration": true,
 
+  "alerts": {
+    "$comment": "Optional. Zabbix emails the recipients when a problem at minSeverity or above starts (information, warning, average, high, disaster), and again when it is resolved (recovery: false to turn off). Gmail: use an App Password, not the account password. Office 365: smtp.office365.com, port 587, starttls.",
+    "smtp": {
+      "server": "smtp.gmail.com",
+      "port": 587,
+      "security": "starttls",
+      "from": "alerts@example.com",
+      "username": "alerts@example.com",
+      "password": "env:SMTP_PASSWORD"
+    },
+    "recipients": ["it-team@example.com"],
+    "minSeverity": "high",
+    "recovery": true,
+    "user": "Admin",
+    "dashboardUrl": "http://network-health.example.com:8090"
+  },
+
   "sites": [
     {
       "$comment": "One entry per location. Every IP range is scanned for devices that answer ping or SNMP.",

@@ -10,9 +10,18 @@ case "${ENABLE_DEMO:-false}" in
   *) demo=false ;;
 esac
 
+# No login screen when nginx holds the read-only token (30-zbx-auth.sh). Demo stays off then:
+# a kiosk-style dashboard should only ever show real data.
+if [ -n "${ZABBIX_API_TOKEN:-}" ]; then
+  server_auth=true
+  demo=false
+else
+  server_auth=false
+fi
+
 case "${REFRESH_SECONDS:-30}" in
   ''|*[!0-9]*) refresh=30 ;;
-  *) refresh="$REFRESH_SECONDS" ;;
+  *) refresh="${REFRESH_SECONDS:-30}" ;;
 esac
 
 cat > /usr/share/nginx/html/config.js <<EOF
@@ -20,8 +29,9 @@ cat > /usr/share/nginx/html/config.js <<EOF
 window.__NH_CONFIG__ = {
   appName: "$(esc "${APP_NAME:-Network Health}")",
   enableDemo: $demo,
+  serverAuth: $server_auth,
   refreshSeconds: $refresh
 }
 EOF
 
-echo "Network Health: demo=$demo refresh=${refresh}s api=${ZABBIX_API_URL}"
+echo "Network Health: demo=$demo serverAuth=$server_auth refresh=${refresh}s api=${ZABBIX_API_URL}"
