@@ -139,7 +139,12 @@ docker compose up -d zabbix-web zabbix-agent
 
 ### Day to day
 
-- Update: `git pull && docker compose up -d --build` (from `deploy/office`).
+- Update: `git pull && docker compose up -d --build` (from `deploy/office`). This updates
+  the dashboard only; Zabbix stays on the version fixed by `ZABBIX_TAG` in `.env`.
+- Upgrade Zabbix: take a backup (below), set `ZABBIX_TAG` to the new tag (e.g.
+  `alpine-8.0.1`, see Docker Hub `zabbix/zabbix-server-pgsql`), then `docker compose up -d`.
+  The server upgrades the database on its first start; check `docker compose logs zabbix-server`.
+  Stay within 8.0.x unless you have read the Zabbix upgrade notes for the next major version.
 - Logs: `docker compose logs -f web` or `zabbix-server`.
 - Backup: the database lives in the `network-health-office_pgdata` volume, e.g.
   `docker compose exec postgres pg_dump -U zabbix zabbix | gzip > zabbix-$(date +%F).sql.gz`.
