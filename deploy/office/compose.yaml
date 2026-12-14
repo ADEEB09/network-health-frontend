@@ -73,6 +73,9 @@ services:
 
   zabbix-agent:
     image: zabbix/zabbix-agent2:${ZABBIX_TAG:-alpine-8.0.0}
+    # Fixed name: otherwise every recreate gets a new container id as its system name, and
+    # Zabbix raises "System name has changed".
+    hostname: zabbix-agent
     restart: unless-stopped
     depends_on: [zabbix-server]
     environment:
