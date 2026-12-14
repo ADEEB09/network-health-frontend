@@ -10,6 +10,7 @@ import { HostContextChart, NetworkPerformance } from './Metrics'
 import { Overview } from './Overview'
 import { ProblemSheet } from './ProblemSheet'
 import { ProblemsView } from './ProblemsView'
+import { ServicesView } from './ServicesView'
 import { TopBar } from './TopBar'
 import type { View } from './TopBar'
 
@@ -138,6 +139,7 @@ export function Shell({ mode, source, themePref, onThemeChange, onModeChange, on
               />
             )}
             {view === 'hosts' && <HostsView snapshot={snapshot} onOpenHost={openHost} />}
+            {view === 'services' && <ServicesView snapshot={snapshot} />}
         </m.div>
       </main>
 

@@ -59,6 +59,31 @@ To choose them yourself, add `"monitor": { "checkIps": ["10.10.0.1", "10.10.0.2"
 least two different devices: if the only one fails, you get the monitor alert instead of
 that device's own alert.
 
+### Software discovery (Services tab)
+
+Add a `services` section to `deploy/network.json` and run the provisioning again. Each scan of
+a site then also tries a list of common ports on every machine: SSH, web (80, 443, 8080, 8443),
+databases (PostgreSQL, MySQL, SQL Server, Redis, MongoDB), mail, DNS, LDAP, FTP and printers.
+Every open port it finds gets a service check on that machine:
+
+- checked every minute: up or down, and how long it took to answer;
+- a High problem, "*name* is down (port N)", after three failed checks in a row, so it shows
+  on the dashboard and in email alerts like any other problem;
+- listed on the dashboard's **Services** tab, grouped by machine.
+
+Nothing is listed by hand: new software shows up after the next scan. In `services.ports`,
+give your own software a name (`"443": "HRMS"`) or add ports the default list lacks
+(`"4000": { "name": "Order API", "check": "http" }`). Names apply to that port on every
+machine. Checks: `tcp` (the port accepts a connection, used for HTTPS too), `http` (an HTTP
+server answers) or `ssh` (an SSH banner). File sharing (445) and Remote Desktop (3389) are
+not in the default list, since every PC has them and PCs switched off at night would raise
+problems; add them for servers that need them.
+
+The checks are plain connections, as a user's browser or SSH client would make, so they show
+up as short connections in the target's logs (for example, sshd or PostgreSQL logging a
+closed connection once a minute). If software is removed for good, its check keeps
+reporting it down: unlink the "Network Health service N" template from that host in Zabbix.
+
 ### Email alerts
 
 Add an `alerts` section to `deploy/network.json` (see `deploy/network.example.json`) and run

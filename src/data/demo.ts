@@ -12,6 +12,7 @@ import type {
   Point,
   Problem,
   RangeKey,
+  Service,
   Severity,
   Snapshot,
 } from './types'
@@ -180,6 +181,38 @@ function latest(def: HostDef, metric: MetricKey, now: number): number | null {
   return valueAt(def, metric, now)
 }
 
+// Software found on the demo machines: host id, name, port, typical response time (ms).
+const SERVICES: [string, string, number, number][] = [
+  ['h13', 'Web (HTTPS)', 443, 3.2],
+  ['h13', 'SSH', 22, 1.1],
+  ['h14', 'Web (HTTPS)', 443, 3.6],
+  ['h14', 'SSH', 22, 1.2],
+  ['h15', 'PostgreSQL', 5432, 0.9],
+  ['h15', 'SSH', 22, 1.0],
+  ['h16', 'File sharing', 445, 1.4],
+  ['h17', 'Web', 80, 4.8],
+  ['h12', 'SSH', 22, 1.3],
+]
+
+/** A demo service follows its machine: down when the machine is down. */
+function demoServices(byId: Map<string, HostDef>, now: number): Service[] {
+  return SERVICES.map(([hostId, name, port, ms]) => {
+    const def = byId.get(hostId)!
+    const up = def.status === 'up'
+    return {
+      id: `${hostId}:${port}`,
+      hostId,
+      hostName: def.name,
+      ip: def.ip,
+      name,
+      port,
+      status: def.status,
+      responseMs: up ? ms * (0.85 + 0.3 * Math.abs(Math.sin(now / 90_000 + port))) : null,
+      checkedAt: def.status === 'unknown' ? null : now - ((now / 1000 + port) % 60) * 1000,
+    }
+  })
+}
+
 // Simulated network delay keeps loading states honest in the demo.
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -230,7 +263,7 @@ export function createDemoSource(): DataSource {
         cpu: latest(def, 'cpu', now),
       }))
 
-      return { hosts, problems, fetchedAt: now }
+      return { hosts, problems, services: demoServices(byId, now), fetchedAt: now }
     },
 
     async metrics(hostId, range): Promise<MetricSet> {

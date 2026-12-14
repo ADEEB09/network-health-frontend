@@ -36,9 +36,27 @@ export interface Problem {
   acknowledged: boolean
 }
 
+/** A piece of software found on a machine (an open port that is checked every minute). */
+export interface Service {
+  /** Host id + port: stable between refreshes. */
+  id: string
+  hostId: string
+  hostName: string
+  ip: string
+  /** What it is, e.g. "HRMS" or "PostgreSQL". */
+  name: string
+  port: number
+  status: HostStatus
+  /** Latest time to answer, in ms. */
+  responseMs: number | null
+  /** Epoch ms of the latest check, if any. */
+  checkedAt: number | null
+}
+
 export interface Snapshot {
   hosts: Host[]
   problems: Problem[]
+  services: Service[]
   fetchedAt: number
 }
 

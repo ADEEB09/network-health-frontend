@@ -1,4 +1,4 @@
-import { FlaskConical, LayoutDashboard, LogOut, Moon, Radio, Server, Sun, SunMoon, TriangleExclamationPoint } from 'lucide-react'
+import { AppWindow, FlaskConical, LayoutDashboard, LogOut, Moon, Radio, Server, Sun, SunMoon, TriangleExclamationPoint } from 'lucide-react'
 import { APP_NAME, DEMO_ENABLED } from '../config'
 import type { DataMode } from '../data/types'
 import type { ThemePref } from '../hooks/useTheme'
@@ -7,7 +7,7 @@ import { formatAgo } from '../lib/format'
 import { BrandMark } from './BrandMark'
 import { Segmented } from './Segmented'
 
-export type View = 'overview' | 'problems' | 'hosts'
+export type View = 'overview' | 'problems' | 'hosts' | 'services'
 
 interface Props {
   view: View
@@ -56,6 +56,7 @@ export function TopBar(p: Props) {
               badge: p.problemCount,
             },
             { value: 'hosts', label: 'Hosts', icon: <Server size={16} aria-hidden="true" /> },
+            { value: 'services', label: 'Services', icon: <AppWindow size={16} aria-hidden="true" /> },
           ]}
         />
       </nav>

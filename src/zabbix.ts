@@ -179,6 +179,28 @@ export function getItemsByKeyPrefix(prefixes: string[], hostids?: string[]): Pro
   })
 }
 
+export interface ZbxServiceItem {
+  itemid: string
+  hostid: string
+  name: string
+  key_: string
+  lastvalue: string
+  /** Epoch seconds of the latest value; "0" before the first check. */
+  lastclock: string
+  /** 0 normal, 1 not supported */
+  state: string
+}
+
+/** Service checks linked by software discovery: net.tcp.service[...] and .perf[...]. */
+export function getServiceItems(): Promise<ZbxServiceItem[]> {
+  return rpc<ZbxServiceItem[]>('item.get', {
+    output: ['itemid', 'hostid', 'name', 'key_', 'lastvalue', 'lastclock', 'state'],
+    search: { key_: 'net.tcp.service' },
+    startSearch: true,
+    monitored: true,
+  })
+}
+
 /** Raw history for items of a single value type, oldest first. */
 export function getHistory(
   itemids: string[],

@@ -27,6 +27,10 @@
 //     If none answer, the monitor itself has lost the network: it raises one problem, and
 //     every "unreachable" trigger of the templates in use depends on it, so you get one
 //     alert instead of a false "Unreachable" for every device.
+//   - Optional ("services" in the config): software discovery. Each site's discovery rule
+//     also tries a list of TCP ports. Every open port found gets a service template
+//     ("Network Health service <port>") on that machine: checked every minute, with a
+//     response time and a "<name> is down" problem after three failed checks in a row.
 
 import { readFileSync } from 'node:fs'
 
@@ -51,10 +55,12 @@ const TYPE_GROUP = {
 }
 
 // Discovery check / service types (Zabbix API).
+const CHECK_TCP = 8
 const CHECK_SNMPV2 = 11
 const CHECK_ICMP = 12
 // Action condition types and operation types.
 const COND_SERVICE_TYPE = 8
+const COND_SERVICE_PORT = 9
 const COND_STATUS = 10
 const COND_DRULE = 18
 const COND_HOST_METADATA = 24
@@ -65,6 +71,37 @@ const OP_UNLINK_TEMPLATE = 7
 const COND_TRIGGER_SEVERITY = 4
 const OP_SEND_MESSAGE = 0
 const OP_NOTIFY_ALL_INVOLVED = 11
+
+// Software looked for on every machine when "services" is in the config. The check is how
+// Zabbix tests the port every minute:
+//   ssh   reads the SSH banner          http  sends an HTTP request, any HTTP answer is up
+//   tcp   the port accepts a connection (used for HTTPS too: a TLS check by IP has no host
+//         name, and many web servers refuse a handshake without one)
+// Ports in the config's "services.ports" are added to this list, or rename/override it.
+// Desktop ports (445 file sharing, 3389 Remote Desktop) are left out on purpose: every PC
+// has them, and each PC switched off at night would raise a "down" problem. Add them in
+// the config for servers that need them.
+const DEFAULT_SERVICES = {
+  21: { name: 'FTP', check: 'tcp' },
+  22: { name: 'SSH', check: 'ssh' },
+  25: { name: 'Mail (SMTP)', check: 'tcp' },
+  53: { name: 'DNS', check: 'tcp' },
+  80: { name: 'Web', check: 'http' },
+  389: { name: 'LDAP', check: 'tcp' },
+  443: { name: 'Web (HTTPS)', check: 'tcp' },
+  587: { name: 'Mail submission', check: 'tcp' },
+  631: { name: 'Printer (IPP)', check: 'tcp' },
+  1433: { name: 'SQL Server', check: 'tcp' },
+  3306: { name: 'MySQL', check: 'tcp' },
+  5432: { name: 'PostgreSQL', check: 'tcp' },
+  6379: { name: 'Redis', check: 'tcp' },
+  8080: { name: 'Web', check: 'http' },
+  8443: { name: 'Web (HTTPS)', check: 'tcp' },
+  9100: { name: 'Printer', check: 'tcp' },
+  27017: { name: 'MongoDB', check: 'tcp' },
+}
+const SERVICE_CHECKS = ['tcp', 'http', 'ssh']
+const SERVICE_TEMPLATE = (port) => `Network Health service ${port}`
 
 // Zabbix trigger severities, and SMTP connection security modes.
 const SEVERITY = { information: 1, warning: 2, average: 3, high: 4, disaster: 5 }
@@ -99,6 +136,36 @@ const monitorIps = [
   ),
 ]
 if (config.monitor?.checkIps && !Array.isArray(config.monitor.checkIps)) fail('monitor.checkIps must be a list of IPs.')
+
+// "services": { "ports": { "4000": "OMS backend", "8443": { "name": "OMS", "check": "tcp" } },
+//               "defaults": true, "interval": "1m" }
+// A port maps to a name, or to { name, check }. "defaults": false scans only the listed ports.
+const servicesConfig = config.services ?? null
+const services = new Map()
+if (servicesConfig) {
+  if (typeof servicesConfig !== 'object' || Array.isArray(servicesConfig)) fail('"services" must be an object, e.g. { "ports": { "443": "HRMS" } }.')
+  if (servicesConfig.defaults !== false) for (const [p, s] of Object.entries(DEFAULT_SERVICES)) services.set(Number(p), { ...s })
+  for (const [p, v] of Object.entries(servicesConfig.ports ?? {})) {
+    if (p.startsWith('$')) continue
+    const port = Number(p)
+    if (!Number.isInteger(port) || port < 1 || port > 65535) fail(`services.ports: "${p}" is not a port number (1-65535).`)
+    const given = typeof v === 'string' ? { name: v } : v
+    if (!given || typeof given !== 'object' || (given.name !== undefined && typeof given.name !== 'string')) {
+      fail(`services.ports "${p}": use a name ("HRMS") or { "name": "HRMS", "check": "tcp" }.`)
+    }
+    const known = services.get(port) ?? { name: `Port ${port}`, check: 'tcp' }
+    const svc = { name: (given.name ?? known.name).trim(), check: given.check ?? known.check }
+    if (!svc.name) fail(`services.ports "${p}": the name is empty.`)
+    if (!SERVICE_CHECKS.includes(svc.check)) fail(`services.ports "${p}": check must be one of ${SERVICE_CHECKS.join(', ')}.`)
+    services.set(port, svc)
+  }
+  if (!services.size) fail('"services" lists no ports (and "defaults" is false).')
+}
+const serviceInterval = servicesConfig?.interval || '1m'
+const servicePortList = [...services.keys()].sort((a, b) => a - b).join(',')
+if (servicePortList.length > 255) fail(`services: too many ports for one discovery check (${servicePortList.length} of 255 characters). Remove some.`)
+// Port -> service template id, filled in before the sites need it.
+const serviceTemplates = new Map()
 
 const alerts = config.alerts ?? null
 if (alerts) {
@@ -260,11 +327,69 @@ async function ensureIcmpTemplate() {
   )
 }
 
+const SERVICE_TAG = 'nh-service'
+
+/**
+ * One template per service port: availability and response time every minute, and a
+ * "<name> is down" trigger after three failed checks in a row. Linked by discovery to every
+ * machine where the port was found open. Safe to run again: renames items and triggers when
+ * the name in the config changes, and adds what is missing.
+ */
+async function ensureServiceTemplate(port, svc) {
+  const host = SERVICE_TEMPLATE(port)
+  const availKey = `net.tcp.service[${svc.check},,${port}]`
+  const perfKey = `net.tcp.service.perf[${svc.check},,${port}]`
+  const items = [
+    { name: `Service: ${svc.name}`, key_: availKey, value_type: 3, units: '' },
+    { name: `Service: ${svc.name} response time`, key_: perfKey, value_type: 0, units: 's' },
+  ]
+  const trigger = {
+    description: `${svc.name} is down (port ${port})`,
+    expression: `max(/${host}/${availKey},#3)=0`,
+    priority: 4,
+    comments: `Port ${port} did not answer three checks in a row (${svc.check} check). Created by Network Health.`,
+    tags: [{ tag: SERVICE_TAG, value: availKey }],
+  }
+
+  const [t] = await call('template.get', { output: ['templateid'], filter: { host: [host] } })
+  let templateid = t?.templateid
+  if (!templateid) {
+    const groupid = await templateGroup(TEMPLATE_GROUP)
+    const r = await change(
+      'template.create',
+      { host, description: `Created by Network Health. Checks "${svc.name}" on port ${port}.`, groups: [{ groupid }] },
+      `create template "${host}" (${svc.name}, ${svc.check} check)`,
+    )
+    templateid = r.templateids?.[0] ?? `new:${host}`
+  }
+  const isNew = templateid.startsWith('new:')
+
+  const have = isNew ? [] : await call('item.get', { templateids: [templateid], output: ['itemid', 'key_', 'name'] })
+  const toCreate = []
+  for (const it of items) {
+    const found = have.find((h) => h.key_ === it.key_)
+    if (!found) toCreate.push({ hostid: templateid, type: 3, delay: serviceInterval, history: '31d', ...it })
+    else if (found.name !== it.name) await change('item.update', { itemid: found.itemid, name: it.name }, `  rename item to "${it.name}"`)
+  }
+  if (toCreate.length) await change('item.create', toCreate, `  add ${svc.check} check and response time for port ${port}`)
+  const oldChecks = have.filter((h) => h.key_.startsWith('net.tcp.service[') && h.key_ !== availKey)
+  if (oldChecks.length) console.log(`  note: "${host}" still has ${oldChecks.map((h) => h.key_).join(', ')} from an earlier check type. Remove it in Zabbix if unwanted.`)
+
+  const [tr] = isNew
+    ? []
+    : await call('trigger.get', { templateids: [templateid], output: ['triggerid', 'description'], tags: [{ tag: SERVICE_TAG, value: availKey, operator: 1 }] })
+  if (!tr) await change('trigger.create', trigger, `  add trigger "${trigger.description}"`)
+  else if (tr.description !== trigger.description) {
+    await change('trigger.update', { triggerid: tr.triggerid, description: trigger.description, comments: trigger.comments }, `  rename trigger to "${trigger.description}"`)
+  }
+  return templateid
+}
+
 /**
  * Triggers that fire when a device stops answering. They are what a monitor outage turns
  * into a flood of false alerts, so they get the dependency on the self-check.
  */
-const OUTAGE_TRIGGER = /unavailable by icmp ping|unreachable by icmp ping|zabbix agent is not available|no snmp data collection/i
+const OUTAGE_TRIGGER = /unavailable by icmp ping|unreachable by icmp ping|zabbix agent is not available|no snmp data collection|is down \(port \d+\)/i
 
 async function ensureMonitorSelfCheck() {
   console.log('\nMonitor self-check')
@@ -320,13 +445,14 @@ async function ensureMonitorSelfCheck() {
   // parent template (e.g. "ICMP Ping") is changed on the parent, where it is defined.
   const names = new Set([ICMP_TEMPLATE, ...sites.map((s) => s.snmpTemplate || 'Network Generic Device by SNMP')])
   for (const d of devices) if (d.template) names.add(d.template)
+  for (const port of services.keys()) names.add(SERVICE_TEMPLATE(port))
   if (config.serverAutoregistration || devices.some((d) => d.type === 'server')) {
     names.add('Linux by Zabbix agent').add('Windows by Zabbix agent')
   }
   const templateids = (await call('template.get', { output: ['templateid'], filter: { host: [...names] } })).map((t) => t.templateid)
   if (!templateids.length) return
   const found = (
-    await call('trigger.get', { templateids, output: ['triggerid', 'description', 'templateid'], search: { description: ['ICMP ping', 'not available', 'SNMP data'] }, searchByAny: true })
+    await call('trigger.get', { templateids, output: ['triggerid', 'description', 'templateid'], search: { description: ['ICMP ping', 'not available', 'SNMP data', 'is down (port'] }, searchByAny: true })
   ).filter((t) => OUTAGE_TRIGGER.test(t.description))
   const ids = [...new Set(found.map((t) => (t.templateid !== '0' ? t.templateid : t.triggerid)))]
   if (!ids.length) return
@@ -360,6 +486,8 @@ async function ensureSite(site) {
       { type: CHECK_ICMP, uniq: 0 },
       // sysName becomes the visible host name when the device answers SNMP.
       { type: CHECK_SNMPV2, key_: '1.3.6.1.2.1.1.5.0', snmp_community: '{$SNMP_COMMUNITY}', ports: '161', uniq: 0, name_source: 3 },
+      // Software discovery: which of the service ports are open on each machine.
+      ...(services.size ? [{ type: CHECK_TCP, ports: servicePortList, uniq: 0 }] : []),
     ],
   }
   const [existing] = await call('drule.get', { output: ['druleid'], filter: { name: [ruleName] } })
@@ -405,15 +533,38 @@ async function ensureSite(site) {
       { operationtype: OP_LINK_TEMPLATE, optemplate: [{ templateid: snmpTemplate }] },
     ],
   })
+
+  // One action per service port: an open port links that port's service template. The
+  // action name keeps the port, not the service name, so renaming a service updates it.
+  for (const [port, svc] of services) {
+    await upsertAction({
+      name: `${PREFIX}${site.name}: service port ${port}`,
+      eventsource: 1,
+      status: 0,
+      filter: {
+        evaltype: 0,
+        conditions: [
+          ...base(CHECK_TCP).conditions,
+          { conditiontype: COND_SERVICE_PORT, operator: 0, value: String(port) },
+        ],
+      },
+      operations: [
+        { operationtype: OP_ADD_HOST },
+        { operationtype: OP_ADD_GROUP, opgroup: [{ groupid }] },
+        { operationtype: OP_LINK_TEMPLATE, optemplate: [{ templateid: serviceTemplates.get(port) }] },
+      ],
+    }, `${svc.name}, port ${port}`)
+  }
 }
 
-async function upsertAction(action) {
+async function upsertAction(action, note) {
   const [a] = await call('action.get', { output: ['actionid'], filter: { name: [action.name] } })
+  const about = note ? ` (${note})` : ''
   if (a) {
     const { eventsource: _ignored, ...rest } = action
-    await change('action.update', { actionid: a.actionid, ...rest }, `update action "${action.name}"`)
+    await change('action.update', { actionid: a.actionid, ...rest }, `update action "${action.name}"${about}`)
   } else {
-    await change('action.create', action, `create action "${action.name}"`)
+    await change('action.create', action, `create action "${action.name}"${about}`)
   }
 }
 
@@ -622,6 +773,11 @@ async function main() {
   console.log('Shared settings')
   await ensureCommunityMacro()
   await ensureIcmpTemplate()
+
+  if (services.size) {
+    console.log(`\nSoftware discovery (ports ${servicePortList}, checked every ${serviceInterval})`)
+    for (const [port, svc] of services) serviceTemplates.set(port, await ensureServiceTemplate(port, svc))
+  }
 
   for (const site of sites) await ensureSite(site)
 

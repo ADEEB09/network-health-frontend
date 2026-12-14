@@ -9,6 +9,14 @@
     "checkIps": ["10.10.0.1", "10.10.0.2"]
   },
 
+  "services": {
+    "$comment": "Optional. Software discovery: each scan also looks for common ports (SSH, web, databases, mail, printers...) on every machine, and every open port found is checked every minute and shown on the Services tab. Name your own software here, or add ports the default list lacks. A name or { \"name\": ..., \"check\": \"tcp\" | \"http\" | \"ssh\" }. \"defaults\": false scans only the ports listed here.",
+    "ports": {
+      "443": "Intranet",
+      "4000": { "name": "Order API", "check": "http" }
+    }
+  },
+
   "alerts": {
     "$comment": "Optional. Zabbix emails the recipients when a problem at minSeverity or above starts (information, warning, average, high, disaster), and again when it is resolved (recovery: false to turn off). Gmail: use an App Password, not the account password. Office 365: smtp.office365.com, port 587, starttls.",
     "smtp": {

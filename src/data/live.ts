@@ -2,8 +2,8 @@
 
 import { SERVER_AUTH } from '../config'
 import * as api from '../zabbix'
-import type { ZbxHost, ZbxItem } from '../zabbix'
-import type { DataSource, Host, HostKind, HostStatus, MetricKey, MetricSet, Point, Problem, Severity } from './types'
+import type { ZbxHost, ZbxItem, ZbxServiceItem } from '../zabbix'
+import type { DataSource, Host, HostKind, HostStatus, MetricKey, MetricSet, Point, Problem, Service, Severity } from './types'
 import { CHART_POINTS, RANGE_MS } from './types'
 
 // Item key prefixes we know how to chart, per metric.
@@ -63,6 +63,46 @@ function statusOf(host: ZbxHost, reach: ZbxItem | undefined): HostStatus {
   if (states.includes('1')) return 'up'
   if (states.includes('2')) return 'down'
   return 'unknown'
+}
+
+// net.tcp.service[<check>,<ip>,<port>] and net.tcp.service.perf[...], as the service templates
+// from scripts/zabbix-provision.mjs create them.
+const SERVICE_KEY = /^net\.tcp\.service(\.perf)?\[([a-z]+),[^,\]]*,(\d+)\]$/
+
+/** Software found on each machine, from its service check items. */
+function toServices(items: ZbxServiceItem[], hosts: Map<string, ZbxHost>): Service[] {
+  const byId = new Map<string, Service>()
+  for (const item of items) {
+    const m = SERVICE_KEY.exec(item.key_)
+    const host = hosts.get(item.hostid)
+    if (!m || !host) continue
+    const port = Number(m[3])
+    const id = `${item.hostid}:${port}`
+    const main = host.interfaces.find((i) => i.main === '1') ?? host.interfaces[0]
+    const svc = byId.get(id) ?? {
+      id,
+      hostId: host.hostid,
+      hostName: host.name || host.host,
+      ip: main ? main.ip || main.dns : '',
+      name: `Port ${port}`,
+      port,
+      status: 'unknown' as HostStatus,
+      responseMs: null,
+      checkedAt: null,
+    }
+    const checked = item.state === '0' && item.lastclock !== '0' && item.lastvalue !== ''
+    if (m[1]) {
+      // Response time: 0 means no answer, not an instant one.
+      const v = Number(item.lastvalue)
+      if (checked && v > 0) svc.responseMs = v * 1000
+    } else {
+      svc.name = item.name.replace(/^Service:\s*/, '') || svc.name
+      svc.status = checked ? (item.lastvalue === '1' ? 'up' : 'down') : 'unknown'
+      svc.checkedAt = checked ? Number(item.lastclock) * 1000 : null
+    }
+    byId.set(id, svc)
+  }
+  return [...byId.values()]
 }
 
 // Network-wide charts aggregate at most this many hosts, so a refresh stays light even on a
@@ -182,7 +222,7 @@ export function createLiveSource(): DataSource {
     logout: api.logout,
 
     async snapshot() {
-      const [zHosts, triggers] = await Promise.all([api.getHosts(), api.getProblems()])
+      const [zHosts, triggers, serviceItems] = await Promise.all([api.getHosts(), api.getProblems(), api.getServiceItems()])
       const items = zHosts.length
         ? await api.getItemsByKeyPrefix(['icmpping', 'system.cpu.util'], zHosts.map((h) => h.hostid))
         : []
@@ -220,7 +260,9 @@ export function createLiveSource(): DataSource {
         }
       })
 
-      return { hosts, problems, fetchedAt: Date.now() }
+      const services = toServices(serviceItems, new Map(zHosts.map((h) => [h.hostid, h])))
+
+      return { hosts, problems, services, fetchedAt: Date.now() }
     },
 
     async metrics(hostId, range) {
